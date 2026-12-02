@@ -68,6 +68,7 @@ jobs:
         timeout-minutes: 90
         env:
           INPUT_URL: ${{ inputs.input_url }}
+          IMAGE_MASTER_KEY: ${{ secrets.IMAGE_MASTER_KEY }}
         run: |
           sudo -E bash build.sh "$INPUT_URL"
 
@@ -77,6 +78,8 @@ jobs:
           sudo bash packROM.sh
 
       - name: Upload ROM...
+        env:
+          IMAGE_MASTER_KEY: ${{ secrets.IMAGE_MASTER_KEY }}
         run: |
           sudo -E bash uploadROM.sh
 

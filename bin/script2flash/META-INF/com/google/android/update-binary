@@ -127,6 +127,8 @@ based=$(cat "$DATA/RomBased" 2>/dev/null | tr -d '\r\n')
 version=$(cat "$DATA/Version" 2>/dev/null | tr -d '\r\n')
 chip=$(cat "$DATA/Chip" 2>/dev/null | tr -d '\r\n')
 types=$(cat "$DATA/Types" 2>/dev/null | tr -d '\r\n')
+image_encrypted=$(cat "$DATA/ImageEncrypted" 2>/dev/null | tr -d '\r\n')
+build_id=$(cat "$DATA/BuildID" 2>/dev/null | tr -d '\r\n')
 
 export PATH="$TMP/bin:$PATH"
 
@@ -166,6 +168,78 @@ ui_print "Phiên bản: ${version:-?}"
 ui_print "Cấu trúc : ${structure:-Non-VAB}"
 ui_print "------------------------------------------------"
 ui_print " "
+
+# ---------------------------------------------------------------------------
+# Cổng active serial: chỉ flash khi serial đã được admin duyệt.
+#
+# Fastboot installer lưu token vào /sdcard/BugOS/license.token (hoặc
+# /data/media/0/...). Recovery ưu tiên verify token offline; nếu chưa có token
+# thì thử gọi API trực tiếp (cần mạng) rồi lưu lại.
+# ---------------------------------------------------------------------------
+act_required=$(cat "$DATA/ActivationRequired" 2>/dev/null | tr -d '\r\n')
+if [ "$act_required" = "1" ]; then
+    act_url=$(cat "$DATA/ActivationURL" 2>/dev/null | tr -d '\r\n')
+    act_key=$(cat "$DATA/ActivationKey" 2>/dev/null | tr -d '\r\n')
+    if [ -z "$act_url" ] || [ -z "$act_key" ]; then
+        abort_install "Package thiếu ActivationURL/ActivationKey - không thể active serial"
+    fi
+
+    serial=$(getprop ro.serialno 2>/dev/null)
+    [ -z "$serial" ] && serial=$(getprop ro.boot.serialno 2>/dev/null)
+    if [ -z "$serial" ] || [ "$serial" = "unknown" ]; then
+        abort_install "Không đọc được serial thiết bị để active"
+    fi
+
+    case "$(uname -m 2>/dev/null)" in
+        aarch64|arm64) act_client="$TMP/bin/activation-client-linux-arm64" ;;
+        *)             act_client="$TMP/bin/activation-client-linux" ;;
+    esac
+    if [ ! -f "$act_client" ]; then
+        abort_install "Thiếu activation-client trong package"
+    fi
+    chmod 755 "$act_client" 2>/dev/null
+
+    token=""
+    for p in /sdcard/BugOS/license.token /data/media/0/BugOS/license.token; do
+        [ -f "$p" ] && { token="$p"; break; }
+    done
+
+    ui_print "----- Kích hoạt serial -----"
+    ui_print "Serial: $serial"
+
+    act_ok=0
+    if [ -n "$token" ]; then
+        if "$act_client" verify --token "$token" --serial "$serial" --pubkey "$act_key"; then
+            act_ok=1
+        else
+            ui_print "! Token cũ không hợp lệ, thử xin lại từ server..."
+        fi
+    fi
+
+    if [ "$act_ok" -ne 1 ]; then
+        "$act_client" request --api "$act_url" --serial "$serial" --rom "bugos" \
+            --installer "recovery" --token "/sdcard/BugOS/license.token" --pubkey "$act_key" \
+            || abort_install "Chưa được duyệt active serial - dừng trước khi ghi phân vùng"
+        token="/sdcard/BugOS/license.token"
+    fi
+
+    act_img_key="/tmp/bugos-image.key"
+    if [ "$image_encrypted" = "1" ]; then
+        [ -n "$build_id" ] || abort_install "Package mã hóa thiếu BuildID"
+        [ -n "$token" ] && [ -f "$token" ] || abort_install "Không thấy token để lấy image key"
+        ui_print "----- Lấy khóa giải mã image -----"
+        "$act_client" image-key --api "$act_url" --serial "$serial" \
+            --build-id "$build_id" --token "$token" --pubkey "$act_key" \
+            --out "$act_img_key" \
+            || abort_install "Không lấy được image key - dừng trước khi ghi phân vùng"
+        ui_print "> Đã có khóa giải mã image"
+    fi
+    ui_print "> Serial đã được duyệt"
+fi
+
+if [ "$image_encrypted" = "1" ] && [ "$act_required" != "1" ]; then
+    abort_install "ROM mã hóa image nhưng thiếu cấu hình activation - không thể giải mã"
+fi
 
 # ---------------------------------------------------------------------------
 # Đường dẫn block device. TWRP có /dev/block/bootdevice/by-name; OrangeFox và
@@ -221,6 +295,18 @@ ui_print " "
 is_vab=0
 [ "$structure" = "VAB" ] && is_vab=1
 
+write_image() {
+    # $1 = tên file logic trong images/, $2 = target block device
+    local src="$1" target="$2"
+    if [ "$image_encrypted" = "1" ]; then
+        unzip -p "$ZIP" "images/$src.enc" 2>/dev/null \
+            | "$act_client" decrypt --stdin --stdout --key-file "$act_img_key" \
+                --build-id "$build_id" --name "images/$src" > "$target"
+    else
+        unzip -p "$ZIP" "images/$src" 2>/dev/null > "$target"
+    fi
+}
+
 flash_one() {
     # $1 = tên file trong images/, $2 = tên phân vùng trên thiết bị
     local src="$1" part="$2" target ok=0
@@ -229,7 +315,7 @@ flash_one() {
             target="$BLK/$part$slot"
             [ -e "$target" ] || continue
             ui_print "> $part$slot"
-            unzip -p "$ZIP" "images/$src" > "$target" 2>/dev/null || abort_install "Ghi $part$slot thất bại"
+            write_image "$src" "$target" || abort_install "Ghi $part$slot thất bại"
             ok=1
         done
     fi
@@ -237,7 +323,7 @@ flash_one() {
         target="$BLK/$part"
         [ -e "$target" ] || return 1
         ui_print "> $part"
-        unzip -p "$ZIP" "images/$src" > "$target" 2>/dev/null || abort_install "Ghi $part thất bại"
+        write_image "$src" "$target" || abort_install "Ghi $part thất bại"
     fi
     # Đẩy dữ liệu xuống UFS rồi nghỉ ngắn: giữ duty-cycle thấp để máy không dồn nhiệt.
     sync 2>/dev/null
@@ -254,7 +340,7 @@ for entry in $(list_zip | grep -o 'images/[A-Za-z0-9_.-]*\.img' | sort -u); do
         cust.img)
             if [ -e "$BLK/cust" ]; then
                 ui_print "> cust"
-                unzip -p "$ZIP" "images/$fname" > "$BLK/cust" 2>/dev/null || abort_install "Ghi cust thất bại"
+                write_image "$fname" "$BLK/cust" || abort_install "Ghi cust thất bại"
             fi
             ;;
         *)
@@ -272,7 +358,7 @@ ui_print "----- Ghi super -----"
 
 super_entries=$(list_zip | grep -o '[A-Za-z0-9_.-]*super\.img\.zst' | sort -u)
 if [ -z "$super_entries" ]; then
-    super_entries=$(list_zip | grep -o '[A-Za-z0-9_.-]*super\.img$' | sort -u)
+    super_entries=$(list_zip | grep -o '[A-Za-z0-9_.-]*super\.img' | sort -u)
 fi
 
 if [ -z "$super_entries" ]; then
@@ -297,12 +383,14 @@ fi
 for s in $super_entries; do
     case "$s" in
         *super.img.zst)
-            ui_print "> Kiểm tra toàn vẹn $s (đọc hết entry, có thể mất 1-2 phút)..."
-            if ! "$TMP/bin/7zz" t "$ZIP" "$s" > /tmp/bugos_verify.log 2>&1; then
+            verify_entry="$s"
+            [ "$image_encrypted" = "1" ] && verify_entry="$s.enc"
+            ui_print "> Kiểm tra toàn vẹn $verify_entry (đọc hết entry, có thể mất 1-2 phút)..."
+            if ! "$TMP/bin/7zz" t "$ZIP" "$verify_entry" > /tmp/bugos_verify.log 2>&1; then
                 tail -n 3 /tmp/bugos_verify.log 2>/dev/null | while read -r line; do
                     ui_print "   $line"
                 done
-                abort_install "Zip hỏng ở '$s' - KHÔNG ghi gì cả. Tải lại file ROM rồi thử lại."
+                abort_install "Zip hỏng ở '$verify_entry' - KHÔNG ghi gì cả. Tải lại file ROM rồi thử lại."
             fi
             ui_print "  toàn vẹn OK"
             ;;
@@ -317,14 +405,22 @@ sleep 5
 for s in $super_entries; do
     case "$s" in
         *super.img.zst)
-            ui_print "> Giải nén và ghi super (zstd)"
-            # Giữ stderr lại thay vì nuốt vào /dev/null: lần trước lỗi chỉ hiện
-            # "giải nén zstd lỗi" mà không biết vì sao (thực ra là zip hỏng).
-            "$TMP/bin/7zz" x -so "$ZIP" "$s" 2>/tmp/bugos_7zz.err \
-                | zstd -d -c -q > "$BLK/super" 2>/tmp/bugos_zstd.err
+            if [ "$image_encrypted" = "1" ]; then
+                ui_print "> Giải mã và ghi super (zstd)"
+                "$TMP/bin/7zz" x -so "$ZIP" "$s.enc" 2>/tmp/bugos_7zz.err \
+                    | "$act_client" decrypt --stdin --stdout --key-file "$act_img_key" \
+                        --build-id "$build_id" --name "$s" 2>/tmp/bugos_dec.err \
+                    | zstd -d -c -q > "$BLK/super" 2>/tmp/bugos_zstd.err
+            else
+                ui_print "> Giải nén và ghi super (zstd)"
+                # Giữ stderr lại thay vì nuốt vào /dev/null: lần trước lỗi chỉ hiện
+                # "giải nén zstd lỗi" mà không biết vì sao (thực ra là zip hỏng).
+                "$TMP/bin/7zz" x -so "$ZIP" "$s" 2>/tmp/bugos_7zz.err \
+                    | zstd -d -c -q > "$BLK/super" 2>/tmp/bugos_zstd.err
+            fi
             rc=$?
             if [ "$rc" -ne 0 ]; then
-                for f in /tmp/bugos_7zz.err /tmp/bugos_zstd.err; do
+                for f in /tmp/bugos_7zz.err /tmp/bugos_dec.err /tmp/bugos_zstd.err; do
                     [ -s "$f" ] && tail -n 2 "$f" | while read -r line; do
                         ui_print "   $(basename "$f"): $line"
                     done
@@ -333,8 +429,22 @@ for s in $super_entries; do
             fi
             ;;
         *)
-            ui_print "> Ghi super (raw)"
-            unzip -p "$ZIP" "$s" > "$BLK/super" 2>/dev/null || abort_install "Ghi super thất bại"
+            if [ "$image_encrypted" = "1" ]; then
+                ui_print "> Giải mã và ghi super (raw)"
+                unzip -p "$ZIP" "$s.enc" 2>/dev/null \
+                    | "$act_client" decrypt --stdin --stdout --key-file "$act_img_key" \
+                        --build-id "$build_id" --name "$s" 2>/tmp/bugos_dec.err > "$BLK/super"
+                rc=$?
+                if [ "$rc" -ne 0 ]; then
+                    [ -s /tmp/bugos_dec.err ] && tail -n 2 /tmp/bugos_dec.err | while read -r line; do
+                        ui_print "   bugos_dec.err: $line"
+                    done
+                    abort_install "Giải mã/ghi super thất bại (mã $rc)"
+                fi
+            else
+                ui_print "> Ghi super (raw)"
+                unzip -p "$ZIP" "$s" > "$BLK/super" 2>/dev/null || abort_install "Ghi super thất bại"
+            fi
             ;;
     esac
 done

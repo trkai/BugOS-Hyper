@@ -35,6 +35,20 @@ DEVICE_ROM=""
 DEVICE_REAL=""
 SLOTS=""
 CHOICE="n"
+ACT_REQ="META-INF/Data/ActivationRequired"
+ACT_URL_FILE="META-INF/Data/ActivationURL"
+ACT_KEY_FILE="META-INF/Data/ActivationKey"
+ACT_CLIENT="META-INF/bin/activation-client-mac"
+[ "$(uname -m)" = "arm64" ] && ACT_CLIENT="META-INF/bin/activation-client-mac-arm64"
+ACT_TOKEN="${XDG_CACHE_HOME:-$HOME/.cache}/bugos/license.token"
+ACT_IMG_KEY="${XDG_CACHE_HOME:-$HOME/.cache}/bugos/image.key"
+IMG_DECRYPTED=0
+cleanup_images() {
+    if [ "$IMG_DECRYPTED" = "1" ]; then
+        rm -f images/*.img super.img *.img.zst 2>/dev/null
+    fi
+}
+trap cleanup_images EXIT
 
 ensure_fastboot() {
     if command -v fastboot >/dev/null 2>&1; then
@@ -158,6 +172,71 @@ ok "ROM      : $DEVICE_ROM"
 ok "Slot     : $FLASH_MODE"
 ok "Chế độ   : $CHOICE"
 
+ACT_ON=0
+[ -f "$ACT_REQ" ] && ACT_ON=$(tr -d '\r\n' < "$ACT_REQ")
+if [ "$ACT_ON" = "1" ]; then
+    if [ ! -f "$ACT_CLIENT" ]; then
+        err "Thiếu activation-client-mac trong package."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+    chmod +x "$ACT_CLIENT" 2>/dev/null || true
+    ACT_URL=$(tr -d '\r\n' < "$ACT_URL_FILE" 2>/dev/null)
+    ACT_KEY=$(tr -d '\r\n' < "$ACT_KEY_FILE" 2>/dev/null)
+    if [ -z "$ACT_URL" ] || [ -z "$ACT_KEY" ]; then
+        err "Thiếu ActivationURL hoặc ActivationKey trong package."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+    SERIAL=$($FASTBOOT getvar serialno 2>&1 | grep -i '^serialno:' | awk '{print $2}' | tr -d '\r\n')
+    if [ -z "$SERIAL" ]; then
+        err "Không đọc được serial thiết bị."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+    section "KÍCH HOẠT SERIAL  /  SERIAL ACTIVATION"
+    say "Serial: $SERIAL"
+    say "Đang gửi yêu cầu, chờ admin duyệt..."
+    "$ACT_CLIENT" request --api "$ACT_URL" --serial "$SERIAL" --rom "bugos" \
+        --codename "$DEVICE_REAL" --installer "macos" --token "$ACT_TOKEN" --pubkey "$ACT_KEY"
+    if [ $? -ne 0 ]; then
+        err "Chưa được duyệt hoặc token không hợp lệ. Dừng trước khi flash."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+fi
+
+IMG_ENC=0
+[ -f "META-INF/Data/ImageEncrypted" ] && IMG_ENC=$(tr -d '\r\n' < "META-INF/Data/ImageEncrypted")
+if [ "$IMG_ENC" = "1" ]; then
+    if [ "$ACT_ON" != "1" ]; then
+        err "Bản ROM mã hóa image nhưng chưa bật activation."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+    BUILD_ID=$(tr -d '\r\n' < "META-INF/Data/BuildID" 2>/dev/null)
+    if [ -z "$BUILD_ID" ]; then
+        err "Thiếu BuildID trong package."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+    say "Đang lấy khóa giải mã image..."
+    "$ACT_CLIENT" image-key --api "$ACT_URL" --serial "$SERIAL" --build-id "$BUILD_ID" \
+        --token "$ACT_TOKEN" --pubkey "$ACT_KEY" --out "$ACT_IMG_KEY"
+    if [ $? -ne 0 ]; then
+        err "Không lấy được image key."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+    IMG_DECRYPTED=1
+    "$ACT_CLIENT" decrypt-tree --root . --key-file "$ACT_IMG_KEY" --build-id "$BUILD_ID" --keep-encrypted
+    if [ $? -ne 0 ]; then
+        err "Giải mã image thất bại."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+fi
+
 section "TIẾN TRÌNH  /  PROGRESS"
 TOTAL=0
 for f in *.img.zst; do
@@ -167,6 +246,7 @@ if [ -d "images" ]; then
     for f in images/*; do
         [ -e "$f" ] || continue
         filename=$(basename "$f")
+        case "$filename" in *.enc) continue ;; esac
         par="${filename%.*}"
         case "$par" in
             cust) TOTAL=$((TOTAL + 1)) ;;
@@ -203,6 +283,7 @@ if [ -d "images" ]; then
     for f in images/*; do
         [ -e "$f" ] || continue
         filename=$(basename "$f")
+        case "$filename" in *.enc) continue ;; esac
         par="${filename%.*}"
 
         if [ "$par" = "cust" ]; then

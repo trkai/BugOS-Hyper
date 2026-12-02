@@ -6,9 +6,15 @@ mode con: cols=92 lines=34 >nul 2>&1
 color 0B
 title Classic ROM Installer
 
-set "FASTBOOT=META-INF\fastboot"
+set "FASTBOOT=META-INF\fastboot.exe"
 set "ZSTD=META-INF\zstd"
 set "DEVICE_FILE=META-INF\Data\DeviceCode"
+set "ACT_REQ=META-INF\Data\ActivationRequired"
+set "ACT_URL_FILE=META-INF\Data\ActivationURL"
+set "ACT_KEY_FILE=META-INF\Data\ActivationKey"
+set "ACT_CLIENT=META-INF\bin\activation-client.exe"
+set "ACT_TOKEN=%TEMP%\bugos-license.token"
+set "ACT_IMG_KEY=%TEMP%\bugos-image.key"
 set "BAR==========================================================================================="
 
 echo(!BAR!
@@ -52,7 +58,7 @@ if not exist "%DEVICE_FILE%" (
     pause
     exit /b 1
 )
-if not exist "%FASTBOOT%" if not exist "%FASTBOOT%.exe" (
+if not exist "%FASTBOOT%" (
     color 0E
     echo   [X] Thiếu fastboot: %FASTBOOT%
     pause
@@ -90,11 +96,93 @@ echo   [OK] ROM      : !DEVICE_ROM!
 echo   [OK] Slot     : !FLASH_MODE!
 echo   [OK] Chế độ   : !CHOICE!
 
+set "ACT_ON=0"
+if exist "%ACT_REQ%" for /f "usebackq delims=" %%a in ("%ACT_REQ%") do set "ACT_ON=%%a"
+if "!ACT_ON!"=="1" (
+    if not exist "%ACT_CLIENT%" (
+        color 0E
+        echo   [X] Thiếu activation-client.exe trong package.
+        pause
+        exit /b 1
+    )
+    set "ACT_URL="
+    set "ACT_KEY="
+    if exist "%ACT_URL_FILE%" for /f "usebackq delims=" %%a in ("%ACT_URL_FILE%") do set "ACT_URL=%%a"
+    if exist "%ACT_KEY_FILE%" for /f "usebackq delims=" %%a in ("%ACT_KEY_FILE%") do set "ACT_KEY=%%a"
+    if "!ACT_URL!"=="" (
+        color 0E
+        echo   [X] Thiếu ActivationURL trong package.
+        pause
+        exit /b 1
+    )
+    if "!ACT_KEY!"=="" (
+        color 0E
+        echo   [X] Thiếu ActivationKey trong package.
+        pause
+        exit /b 1
+    )
+    set "SERIAL="
+    for /f "tokens=2" %%a in ('!FASTBOOT! getvar serialno 2^>^&1 ^| findstr /l /b /c:"serialno:"') do set "SERIAL=%%a"
+    if "!SERIAL!"=="" (
+        color 0E
+        echo   [X] Không đọc được serial thiết bị.
+        pause
+        exit /b 1
+    )
+    echo(!BAR!
+    echo   KÍCH HOẠT SERIAL  /  SERIAL ACTIVATION
+    echo(!BAR!
+    echo   Serial: !SERIAL!
+    echo   Đang gửi yêu cầu, chờ admin duyệt...
+    "!ACT_CLIENT!" request --api "!ACT_URL!" --serial "!SERIAL!" --rom "bugos" --codename "!DEVICE_REAL!" --installer "windows" --token "!ACT_TOKEN!" --pubkey "!ACT_KEY!"
+    if errorlevel 1 (
+        color 0E
+        echo   [X] Chưa được duyệt hoặc token không hợp lệ. Dừng trước khi flash.
+        pause
+        exit /b 1
+    )
+)
+
+set "IMG_ENC=0"
+if exist "META-INF\Data\ImageEncrypted" for /f "usebackq delims=" %%a in ("META-INF\Data\ImageEncrypted") do set "IMG_ENC=%%a"
+if "!IMG_ENC!"=="1" (
+    if not "!ACT_ON!"=="1" (
+        color 0E
+        echo   [X] Bản ROM mã hóa image nhưng chưa bật activation.
+        pause
+        exit /b 1
+    )
+    set "BUILD_ID="
+    if exist "META-INF\Data\BuildID" for /f "usebackq delims=" %%a in ("META-INF\Data\BuildID") do set "BUILD_ID=%%a"
+    if "!BUILD_ID!"=="" (
+        color 0E
+        echo   [X] Thiếu BuildID trong package.
+        pause
+        exit /b 1
+    )
+    echo   Đang lấy khóa giải mã image...
+    "!ACT_CLIENT!" image-key --api "!ACT_URL!" --serial "!SERIAL!" --build-id "!BUILD_ID!" --token "!ACT_TOKEN!" --pubkey "!ACT_KEY!" --out "!ACT_IMG_KEY!"
+    if errorlevel 1 (
+        color 0E
+        echo   [X] Không lấy được image key.
+        pause
+        exit /b 1
+    )
+    "!ACT_CLIENT!" decrypt-tree --root . --key-file "!ACT_IMG_KEY!" --build-id "!BUILD_ID!" --keep-encrypted
+    if errorlevel 1 (
+        call :CLEANUP_IMAGES
+        color 0E
+        echo   [X] Giải mã image thất bại.
+        pause
+        exit /b 1
+    )
+)
+
 echo(!BAR!
 echo   TIẾN TRÌNH  /  PROGRESS
 set /a TOTAL=0
 for %%F in (*.img.zst) do set /a TOTAL+=1
-for %%F in ("images\*") do (
+for %%F in ("images\*") do if /I not "%%~xF"==".enc" (
     set "PART=%%~nF"
     if /I "!PART!"=="cust" (
         set /a TOTAL+=1
@@ -130,7 +218,7 @@ for %%F in (*.img.zst) do (
 echo(!BAR!
 echo   FLASH ROM
 title Classic ROM Installer - Flashing
-for %%F in ("images\*") do (
+for %%F in ("images\*") do if /I not "%%~xF"==".enc" (
     set "PART=%%~nF"
     set "URL=%%F"
     if /I "!PART!"=="cust" (
@@ -190,8 +278,18 @@ set /a DONE+=1
 call :PROGRESS !DONE! !TOTAL!
 echo(!BAR!
 title Classic ROM Installer - Done
+call :CLEANUP_IMAGES
 pause
 endlocal
+exit /b 0
+
+:CLEANUP_IMAGES
+if not "!IMG_ENC!"=="1" goto :CLEANUP_DONE
+del /q "images\*.img" >nul 2>&1
+del /q "super.img" >nul 2>&1
+del /q "*.img.zst" >nul 2>&1
+echo   [i] Đã xóa image plaintext tạm (giữ file .enc).
+:CLEANUP_DONE
 exit /b 0
 
 :PROGRESS
