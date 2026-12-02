@@ -131,7 +131,19 @@ jobs:
           printf '%s\n' "$RCLONE_CONF" > "$HOME/.config/rclone/rclone.conf"
 
           echo "Upload lên Google Drive: $DEST"
-          rclone copy "$ROM_ZIP_PATH" "$DEST" --drive-chunk-size 256M --retries 3 --low-level-retries 10 --stats 30s --stats-one-line
+          # Google thường trả 429 "automated queries" khi upload lớn/chạy song song.
+          # Giảm transfers/checkers + tpslimit để tránh bị chặn.
+          rclone copy "$ROM_ZIP_PATH" "$DEST" \
+            --drive-chunk-size 128M \
+            --drive-upload-cutoff 128M \
+            --transfers 1 \
+            --checkers 1 \
+            --tpslimit 2 \
+            --tpslimit-burst 2 \
+            --retries 5 \
+            --low-level-retries 20 \
+            --retries-sleep 20s \
+            --stats 30s --stats-one-line
 
           LINK=$(rclone link "$DEST/$(basename "$ROM_ZIP_PATH")" 2>/dev/null || true)
           if [ -z "$LINK" ]; then
