@@ -19,6 +19,18 @@ def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def find_res(root: Path) -> Path:
+    """APKEditor puts resources under resources/package_N/res, but the package
+    id can differ between ROM builds. Find the tree that actually contains the
+    My Device layout instead of assuming package_1."""
+    candidates = sorted(root.glob("resources/*/res"))
+    candidates += [root / "root" / "res", root / "res"]
+    for candidate in candidates:
+        if (candidate / "layout" / "device_info_item_kashi.xml").is_file():
+            return candidate
+    raise SystemExit(f"[X] không tìm thấy resource root trong {root}")
+
+
 def replace_once(path: Path, old: str, new: str, label: str) -> None:
     text = read(path)
     if new in text:
@@ -31,7 +43,7 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 
 
 def patch_layouts(root: Path) -> None:
-    res = root / "resources" / "package_1" / "res"
+    res = find_res(root)
 
     dev = res / "layout" / "device_info_item_kashi.xml"
     replace_once(
@@ -231,8 +243,8 @@ def patch_layouts(root: Path) -> None:
 
 
 def merge_vi(settings: Path, overlay: Path) -> None:
-    base = settings / "resources" / "package_1" / "res" / "values" / "strings.xml"
-    src = overlay / "resources" / "package_1" / "res" / "values-vi" / "strings.xml"
+    base = find_res(settings) / "values" / "strings.xml"
+    src = find_res(overlay) / "values-vi" / "strings.xml"
     if not src.exists():
         print("[warn] overlay không có values-vi/strings.xml")
         return
@@ -247,7 +259,7 @@ def merge_vi(settings: Path, overlay: Path) -> None:
         print("[warn] không có string tiếng Việt khớp tên")
         return
     out = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n' + "\n".join(keep) + "\n</resources>\n"
-    dst = settings / "resources" / "package_1" / "res" / "values-vi" / "strings.xml"
+    dst = find_res(settings) / "values-vi" / "strings.xml"
     dst.parent.mkdir(parents=True, exist_ok=True)
     write(dst, out)
     print(f"[ok] merge {len(keep)} string tiếng Việt")

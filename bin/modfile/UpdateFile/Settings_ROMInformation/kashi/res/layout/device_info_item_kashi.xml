@@ -1,8 +1,7 @@
 <?xml version='1.0' encoding='utf-8' ?>
 <com.google.android.material.card.MaterialCardView android:layout_width="fill_parent"
-                      android:layout_height="wrap_content"
-                      android:minHeight="143.0dp"
-                      android:layout_marginBottom="8.0dp"
+                      android:layout_height="fill_parent"
+                      android:minHeight="128.0dp"
                       android:layout_marginStart="12.0dp"
                       android:layout_marginEnd="8.0dp"
                       app:cardBackgroundColor="@color/my_device_info_item_background_color"
@@ -36,9 +35,11 @@
     <TextView android:textSize="14.0sp"
               android:textColor="?android:attr/textColorSecondary"
               android:id="@id/summary"
-              android:layout_width="wrap_content"
+              android:layout_width="fill_parent"
               android:layout_height="wrap_content"
               android:layout_marginTop="4.0dp"
+              android:ellipsize="end"
+              android:maxLines="1"
               android:lineSpacingMultiplier="1.15"
               android:textAlignment="viewStart" />
   </LinearLayout>
