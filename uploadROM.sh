@@ -62,6 +62,9 @@ fi
 
 # Generate dynamic script flash
 cp -rf $work_dir/bin/script2flash/META-INF "$target_out_dir/"
+# Bỏ hẳn recovery installer: chỉ cho flash qua fastboot.
+rm -rf "$target_out_dir/META-INF/com"
+rm -f "$target_out_dir/META-INF/updater-script"
 cp -rf $work_dir/bin/script2flash/*.bat "$target_out_dir/" 2>/dev/null || true
 cp -rf $work_dir/bin/script2flash/*.sh "$target_out_dir/" 2>/dev/null || true
 

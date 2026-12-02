@@ -13,7 +13,7 @@ set "ACT_REQ=META-INF\Data\ActivationRequired"
 set "ACT_URL_FILE=META-INF\Data\ActivationURL"
 set "ACT_KEY_FILE=META-INF\Data\ActivationKey"
 set "ACT_CLIENT=META-INF\bin\activation-client.exe"
-set "ACT_TOKEN=%TEMP%\bugos-license.token"
+set "ACT_TICKET=%TEMP%\bugos-flash.ticket"
 set "ACT_IMG_KEY=%TEMP%\bugos-image.key"
 set "BAR==========================================================================================="
 
@@ -129,15 +129,24 @@ if "!ACT_ON!"=="1" (
         pause
         exit /b 1
     )
+    set "BUILD_ID="
+    if exist "META-INF\Data\BuildID" for /f "usebackq delims=" %%a in ("META-INF\Data\BuildID") do set "BUILD_ID=%%a"
+    if "!BUILD_ID!"=="" (
+        color 0E
+        echo   [X] Thiếu BuildID trong package.
+        pause
+        exit /b 1
+    )
     echo(!BAR!
     echo   KÍCH HOẠT SERIAL  /  SERIAL ACTIVATION
     echo(!BAR!
     echo   Serial: !SERIAL!
-    echo   Đang gửi yêu cầu, chờ admin duyệt...
-    "!ACT_CLIENT!" request --api "!ACT_URL!" --serial "!SERIAL!" --rom "bugos" --codename "!DEVICE_REAL!" --installer "windows" --token "!ACT_TOKEN!" --pubkey "!ACT_KEY!"
+    echo   Đang xin lượt flash từ server...
+    "!ACT_CLIENT!" flash-authorize --api "!ACT_URL!" --serial "!SERIAL!" --build-id "!BUILD_ID!" --installer "windows" --ticket "!ACT_TICKET!" --pubkey "!ACT_KEY!"
     if errorlevel 1 (
         color 0E
-        echo   [X] Chưa được duyệt hoặc token không hợp lệ. Dừng trước khi flash.
+        echo   [X] Serial chưa được đăng ký hoặc đã hết lượt flash.
+        echo       Liên hệ admin để cấp thêm lượt.
         pause
         exit /b 1
     )
@@ -161,7 +170,7 @@ if "!IMG_ENC!"=="1" (
         exit /b 1
     )
     echo   Đang lấy khóa giải mã image...
-    "!ACT_CLIENT!" image-key --api "!ACT_URL!" --serial "!SERIAL!" --build-id "!BUILD_ID!" --token "!ACT_TOKEN!" --pubkey "!ACT_KEY!" --out "!ACT_IMG_KEY!"
+    "!ACT_CLIENT!" image-key --api "!ACT_URL!" --serial "!SERIAL!" --build-id "!BUILD_ID!" --ticket "!ACT_TICKET!" --pubkey "!ACT_KEY!" --out "!ACT_IMG_KEY!"
     if errorlevel 1 (
         color 0E
         echo   [X] Không lấy được image key.
@@ -272,6 +281,17 @@ if "!FLASH_MODE!"=="AB" (
     !FASTBOOT! set_active a >nul 2>&1
     set /a DONE+=1
     call :PROGRESS !DONE! !TOTAL!
+)
+
+if "!ACT_ON!"=="1" (
+    echo   Đang xác nhận lượt flash...
+    "!ACT_CLIENT!" flash-consume --api "!ACT_URL!" --serial "!SERIAL!" --ticket "!ACT_TICKET!"
+    if errorlevel 1 (
+        color 0E
+        echo   [!] Flash xong nhưng chưa trừ được lượt. Báo admin serial !SERIAL!.
+    ) else (
+        echo   [OK] Đã trừ lượt flash.
+    )
 )
 !FASTBOOT! reboot
 set /a DONE+=1

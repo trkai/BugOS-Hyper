@@ -39,7 +39,7 @@ ACT_REQ="META-INF/Data/ActivationRequired"
 ACT_URL_FILE="META-INF/Data/ActivationURL"
 ACT_KEY_FILE="META-INF/Data/ActivationKey"
 ACT_CLIENT="META-INF/bin/activation-client-linux"
-ACT_TOKEN="${XDG_CACHE_HOME:-$HOME/.cache}/bugos/license.token"
+ACT_TICKET="${XDG_CACHE_HOME:-$HOME/.cache}/bugos/flash.ticket"
 ACT_IMG_KEY="${XDG_CACHE_HOME:-$HOME/.cache}/bugos/image.key"
 IMG_DECRYPTED=0
 cleanup_images() {
@@ -190,13 +190,19 @@ if [ "$ACT_ON" = "1" ]; then
         read -r -p "Nhấn Enter để thoát... " _
         exit 1
     fi
+    BUILD_ID=$(tr -d '\r\n' < "META-INF/Data/BuildID" 2>/dev/null)
+    if [ -z "$BUILD_ID" ]; then
+        err "Thiếu BuildID trong package."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
     section "KÍCH HOẠT SERIAL  /  SERIAL ACTIVATION"
     say "Serial: $SERIAL"
-    say "Đang gửi yêu cầu, chờ admin duyệt..."
-    "$ACT_CLIENT" request --api "$ACT_URL" --serial "$SERIAL" --rom "bugos" \
-        --codename "$DEVICE_REAL" --installer "linux" --token "$ACT_TOKEN" --pubkey "$ACT_KEY"
+    say "Đang xin lượt flash từ server..."
+    "$ACT_CLIENT" flash-authorize --api "$ACT_URL" --serial "$SERIAL" --build-id "$BUILD_ID" \
+        --installer "linux" --ticket "$ACT_TICKET" --pubkey "$ACT_KEY"
     if [ $? -ne 0 ]; then
-        err "Chưa được duyệt hoặc token không hợp lệ. Dừng trước khi flash."
+        err "Serial chưa được đăng ký hoặc đã hết lượt flash. Liên hệ admin để cấp thêm lượt."
         read -r -p "Nhấn Enter để thoát... " _
         exit 1
     fi
@@ -218,7 +224,7 @@ if [ "$IMG_ENC" = "1" ]; then
     fi
     say "Đang lấy khóa giải mã image..."
     "$ACT_CLIENT" image-key --api "$ACT_URL" --serial "$SERIAL" --build-id "$BUILD_ID" \
-        --token "$ACT_TOKEN" --pubkey "$ACT_KEY" --out "$ACT_IMG_KEY"
+        --ticket "$ACT_TICKET" --pubkey "$ACT_KEY" --out "$ACT_IMG_KEY"
     if [ $? -ne 0 ]; then
         err "Không lấy được image key."
         read -r -p "Nhấn Enter để thoát... " _
@@ -340,6 +346,15 @@ if [ "$FLASH_MODE" = "AB" ]; then
     $FASTBOOT set_active a >/dev/null 2>&1
     DONE=$((DONE + 1))
     progress "$DONE" "$TOTAL"
+fi
+
+if [ "$ACT_ON" = "1" ]; then
+    say "Đang xác nhận lượt flash..."
+    if "$ACT_CLIENT" flash-consume --api "$ACT_URL" --serial "$SERIAL" --ticket "$ACT_TICKET"; then
+        say "[OK] Đã trừ lượt flash."
+    else
+        err "[!] Flash xong nhưng chưa trừ được lượt. Báo admin serial $SERIAL."
+    fi
 fi
 $FASTBOOT reboot
 DONE=$((DONE + 1))
