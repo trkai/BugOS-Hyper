@@ -16,7 +16,10 @@ MOD="$work_dir/bin/modfile/UpdateFile/Settings_MyDeviceLayout"
 APKEDITOR_JAR="$work_dir/bin/apktool/apke.jar"
 TMP="$work_dir/.settings_mydevice"
 
-SETTINGS=$(find "$MAIN" -type f -path '*/priv-app/Settings/Settings.apk' 2>/dev/null | head -n 1)
+# Ưu tiên Settings chính trên system_ext; tránh chọn nhầm APK stub/overlay.
+SETTINGS=$(find "$MAIN" -type f -path '*/system_ext/priv-app/Settings/Settings.apk' 2>/dev/null | head -n 1)
+[ -z "$SETTINGS" ] && SETTINGS=$(find "$MAIN" -type f -path '*/product/priv-app/Settings/Settings.apk' 2>/dev/null | head -n 1)
+[ -z "$SETTINGS" ] && SETTINGS=$(find "$MAIN" -type f -path '*/system/priv-app/Settings/Settings.apk' 2>/dev/null | head -n 1)
 if [ -z "$SETTINGS" ] || [ ! -f "$SETTINGS" ]; then
     warn "Settings_MyDeviceLayout: không thấy Settings.apk trong images - bỏ qua"
     exit 0
@@ -30,7 +33,7 @@ if ! command -v java >/dev/null 2>&1; then
     exit 0
 fi
 
-mods "Settings_MyDeviceLayout: patch $(basename "$(dirname "$(dirname "$SETTINGS")")")/Settings.apk"
+mods "Settings_MyDeviceLayout: patch ${SETTINGS#"$MAIN"/}"
 rm -rf "$TMP"
 mkdir -p "$TMP"
 
@@ -42,6 +45,10 @@ fi
 
 if ! python3 "$MOD/patch.py" "$TMP/settings"; then
     warn "Settings_MyDeviceLayout: patch layout/smali thất bại - giữ nguyên APK gốc"
+    debug "Cây decode:"
+    find "$TMP/settings" -maxdepth 4 -type d 2>/dev/null | head -40
+    debug "Layout tìm thấy:"
+    find "$TMP/settings" -type f -name 'device_info_item_kashi.xml' 2>/dev/null | head -10
     rm -rf "$TMP"
     exit 0
 fi

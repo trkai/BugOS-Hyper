@@ -20,15 +20,24 @@ def write(path: Path, text: str) -> None:
 
 
 def find_res(root: Path) -> Path:
-    """APKEditor puts resources under resources/package_N/res, but the package
-    id can differ between ROM builds. Find the tree that actually contains the
-    My Device layout instead of assuming package_1."""
+    """Find the resource root no matter how APKEditor lays it out on this OS."""
     candidates = sorted(root.glob("resources/*/res"))
     candidates += [root / "root" / "res", root / "res"]
     for candidate in candidates:
         if (candidate / "layout" / "device_info_item_kashi.xml").is_file():
             return candidate
-    raise SystemExit(f"[X] không tìm thấy resource root trong {root}")
+    matches = sorted(root.rglob("device_info_item_kashi.xml"))
+    if matches:
+        return matches[0].parent.parent
+    raise SystemExit(f"[X] không tìm thấy device_info_item_kashi.xml trong {root}")
+
+
+def find_values_res(root: Path, locale: str) -> Path:
+    """Find the res dir containing values[-locale]/strings.xml."""
+    matches = sorted(root.rglob(f"{locale}/strings.xml"))
+    if matches:
+        return matches[0].parent.parent
+    raise SystemExit(f"[X] không tìm thấy {locale}/strings.xml trong {root}")
 
 
 def replace_once(path: Path, old: str, new: str, label: str) -> None:
@@ -243,8 +252,8 @@ def patch_layouts(root: Path) -> None:
 
 
 def merge_vi(settings: Path, overlay: Path) -> None:
-    base = find_res(settings) / "values" / "strings.xml"
-    src = find_res(overlay) / "values-vi" / "strings.xml"
+    base = find_values_res(settings, "values") / "values" / "strings.xml"
+    src = find_values_res(overlay, "values-vi") / "values-vi" / "strings.xml"
     if not src.exists():
         print("[warn] overlay không có values-vi/strings.xml")
         return
@@ -259,7 +268,7 @@ def merge_vi(settings: Path, overlay: Path) -> None:
         print("[warn] không có string tiếng Việt khớp tên")
         return
     out = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n' + "\n".join(keep) + "\n</resources>\n"
-    dst = find_res(settings) / "values-vi" / "strings.xml"
+    dst = find_values_res(settings, "values") / "values-vi" / "strings.xml"
     dst.parent.mkdir(parents=True, exist_ok=True)
     write(dst, out)
     print(f"[ok] merge {len(keep)} string tiếng Việt")
