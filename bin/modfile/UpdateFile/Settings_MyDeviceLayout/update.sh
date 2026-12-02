@@ -37,7 +37,9 @@ mods "Settings_MyDeviceLayout: patch ${SETTINGS#"$MAIN"/}"
 rm -rf "$TMP"
 mkdir -p "$TMP"
 
-if ! java -jar "$APKEDITOR_JAR" d -t xml -f -no-dex-debug -i "$SETTINGS" -o "$TMP/settings" >/dev/null 2>&1; then
+# Dùng decode mặc định giống Settings_ROMInformation. Trên CI, -t xml có thể
+# chỉ trả root/ mà không có resources/ tùy APK/OS.
+if ! java -jar "$APKEDITOR_JAR" d -f -i "$SETTINGS" -o "$TMP/settings" >/dev/null 2>&1; then
     warn "Settings_MyDeviceLayout: decode Settings.apk thất bại - giữ nguyên APK gốc"
     rm -rf "$TMP"
     exit 0
@@ -57,7 +59,7 @@ fi
 # tạo trong images/product/overlay; thiếu thì vẫn build nhưng UI có thể English.
 OVERLAY=$(find "$MAIN/product/overlay" -maxdepth 1 -type f -name 'BugOS.Multi.Settings.apk' 2>/dev/null | head -n 1)
 if [ -n "$OVERLAY" ] && [ -f "$OVERLAY" ]; then
-    if java -jar "$APKEDITOR_JAR" d -t xml -dex -f -no-dex-debug -i "$OVERLAY" -o "$TMP/overlay" >/dev/null 2>&1; then
+    if java -jar "$APKEDITOR_JAR" d -f -i "$OVERLAY" -o "$TMP/overlay" >/dev/null 2>&1; then
         python3 "$MOD/patch.py" --merge-vi "$TMP/settings" "$TMP/overlay" || \
             warn "Settings_MyDeviceLayout: merge tiếng Việt thất bại - tiếp tục"
     else
