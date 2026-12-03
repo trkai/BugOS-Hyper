@@ -40,6 +40,23 @@ def find_values_res(root: Path, locale: str) -> Path:
     raise SystemExit(f"[X] không tìm thấy {locale}/strings.xml trong {root}")
 
 
+def find_smali(root: Path, filename: str) -> Path:
+    """Find a smali file wherever the decoder put it.
+
+    APKEditor lays dex sources out differently per APK and per version
+    (smali/, smali_classes2/, smali/classes3/, root/smali/...). Hardcoding
+    one shape makes the whole patch die with FileNotFoundError on any ROM
+    that uses another, and update.sh then silently keeps the stock APK.
+    """
+    matches = sorted(root.rglob(filename))
+    if matches:
+        return matches[0]
+    dirs = sorted({p.name for p in root.iterdir() if p.is_dir() and "smali" in p.name})
+    raise SystemExit(
+        f"[X] không tìm thấy {filename} trong {root} (thư mục smali: {dirs or 'không có'})"
+    )
+
+
 def replace_once(path: Path, old: str, new: str, label: str) -> None:
     text = read(path)
     if new in text:
@@ -189,7 +206,7 @@ def patch_layouts(root: Path) -> None:
     else:
         print("[skip] OS TextView dưới banner")
 
-    smali = root / "smali" / "classes3" / "com" / "android" / "settings" / "device" / "MiuiVersionCard.smali"
+    smali = find_smali(root, "MiuiVersionCard.smali")
     text = read(smali)
     if "refreshBugosOsVersion" not in text:
         old_call = (
@@ -211,7 +228,7 @@ def patch_layouts(root: Path) -> None:
         old_method = ".method public refreshVersionName()V\n    .locals 1"
         new_method = (
             ".method private refreshBugosOsVersion()V\n"
-            "    .locals 3\n"
+            "    .locals 4\n"
             "\n"
             '    const-string v0, "bugos_os_version"\n'
             "\n"
@@ -223,15 +240,34 @@ def patch_layouts(root: Path) -> None:
             "\n"
             "    check-cast v0, Landroid/widget/TextView;\n"
             "\n"
-            "    invoke-static {}, Lcom/android/settings/device/MiuiAboutPhoneUtils;->getOsVersionCode()Ljava/lang/String;\n"
+            '    const-string/jumbo v1, "ro.bugos.osversioncode"\n'
+            "\n"
+            '    const-string v2, ""\n'
+            "\n"
+            "    invoke-static {v1, v2}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;\n"
             "\n"
             "    move-result-object v1\n"
             "\n"
             "    invoke-static {v1}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z\n"
             "\n"
-            "    move-result v2\n"
+            "    move-result v3\n"
             "\n"
-            "    if-nez v2, :cond_0\n"
+            "    if-nez v3, :cond_1\n"
+            "\n"
+            '    const-string/jumbo v1, "ro.mi.os.version.incremental"\n'
+            "\n"
+            '    const-string v2, ""\n'
+            "\n"
+            "    invoke-static {v1, v2}, Landroid/os/SystemProperties;->get(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;\n"
+            "\n"
+            "    move-result-object v1\n"
+            "\n"
+            "    :cond_1\n"
+            "    invoke-static {v1}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z\n"
+            "\n"
+            "    move-result v3\n"
+            "\n"
+            "    if-eqz v3, :cond_0\n"
             "\n"
             "    invoke-virtual {v0, v1}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V\n"
             "\n"
