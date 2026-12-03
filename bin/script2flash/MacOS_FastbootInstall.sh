@@ -17,17 +17,6 @@ ok()      { printf '  %s[OK]%s %s\n' "$C_GREEN" "$C_OFF" "$*"; }
 warn()    { printf '  %s[!]%s %s\n' "$C_YELLOW" "$C_OFF" "$*"; }
 err()     { printf '  %s[X]%s %s\n' "$C_RED" "$C_OFF" "$*"; }
 section() { printf '\n%s\n  %s%s%s\n%s\n' "$BAR" "$C_CYAN" "$*" "$C_OFF" "$BAR"; }
-progress() {
-    local cur=$1 tot=$2 pct filled i bar
-    [ "$tot" -le 0 ] && tot=1
-    pct=$((cur * 100 / tot))
-    filled=$((pct / 5))
-    bar=""
-    i=0
-    while [ "$i" -lt "$filled" ]; do bar="${bar}#"; i=$((i + 1)); done
-    while [ "$i" -lt 20 ]; do bar="${bar}."; i=$((i + 1)); done
-    printf '  [%s] %s%%\n' "$bar" "$pct"
-}
 
 FASTBOOT=""
 ZSTD=""
@@ -243,36 +232,6 @@ if [ "$IMG_ENC" = "1" ]; then
     fi
 fi
 
-section "TIẾN TRÌNH  /  PROGRESS"
-TOTAL=0
-for f in *.img.zst; do
-    [ -e "$f" ] && TOTAL=$((TOTAL + 1))
-done
-if [ -d "images" ]; then
-    for f in images/*; do
-        [ -e "$f" ] || continue
-        filename=$(basename "$f")
-        case "$filename" in *.enc) continue ;; esac
-        par="${filename%.*}"
-        case "$par" in
-            cust) TOTAL=$((TOTAL + 1)) ;;
-            preloader_raw) TOTAL=$((TOTAL + 4)) ;;
-            vbmeta*)
-                if [ "$FLASH_MODE" = "AB" ]; then TOTAL=$((TOTAL + 2)); else TOTAL=$((TOTAL + 1)); fi
-                ;;
-            *)
-                if [ "$FLASH_MODE" = "AB" ]; then TOTAL=$((TOTAL + 2)); else TOTAL=$((TOTAL + 1)); fi
-                ;;
-        esac
-    done
-fi
-[ -f "super.img" ] && TOTAL=$((TOTAL + 1))
-[ "$CHOICE" = "y" ] && TOTAL=$((TOTAL + 3))
-[ "$FLASH_MODE" = "AB" ] && TOTAL=$((TOTAL + 1))
-TOTAL=$((TOTAL + 1))
-DONE=0
-progress "$DONE" "$TOTAL"
-
 section "GIẢI NÉN IMAGE  /  EXTRACTING"
 for f in *.img.zst; do
     [ -e "$f" ] || continue
@@ -280,8 +239,6 @@ for f in *.img.zst; do
     rm -f "${par}.img" 2>/dev/null
     say "- $par"
     "$ZSTD" -d "$f" -o "${par}.img"
-    DONE=$((DONE + 1))
-    progress "$DONE" "$TOTAL"
 done
 
 section "FLASH ROM"
@@ -294,34 +251,23 @@ if [ -d "images" ]; then
 
         if [ "$par" = "cust" ]; then
             $FASTBOOT flash "$par" "$f" >/dev/null 2>&1
-            DONE=$((DONE + 1))
-            progress "$DONE" "$TOTAL"
         elif [ "$par" = "preloader_raw" ]; then
             $FASTBOOT flash preloader_a "$f" >/dev/null 2>&1
             $FASTBOOT flash preloader_b "$f" >/dev/null 2>&1
             $FASTBOOT flash preloader1 "$f" >/dev/null 2>&1
             $FASTBOOT flash preloader2 "$f" >/dev/null 2>&1
-            DONE=$((DONE + 4))
-            progress "$DONE" "$TOTAL"
         elif [[ "$par" == vbmeta* ]]; then
             if [ "$FLASH_MODE" = "AB" ]; then
                 $FASTBOOT --disable-verity --disable-verification flash "${par}_a" "$f"
                 $FASTBOOT --disable-verity --disable-verification flash "${par}_b" "$f"
-                DONE=$((DONE + 2))
             else
                 $FASTBOOT --disable-verity --disable-verification flash "$par" "$f"
-                DONE=$((DONE + 1))
             fi
-            progress "$DONE" "$TOTAL"
         elif [ "$FLASH_MODE" = "AB" ]; then
             $FASTBOOT flash "${par}_a" "$f"
             $FASTBOOT flash "${par}_b" "$f"
-            DONE=$((DONE + 2))
-            progress "$DONE" "$TOTAL"
         else
             $FASTBOOT flash "$par" "$f"
-            DONE=$((DONE + 1))
-            progress "$DONE" "$TOTAL"
         fi
     done
 fi
@@ -330,8 +276,6 @@ if [ -f "super.img" ]; then
     say "- super"
     $FASTBOOT flash super super.img
     rm -f super.img 2>/dev/null
-    DONE=$((DONE + 1))
-    progress "$DONE" "$TOTAL"
 fi
 
 if [ "$CHOICE" = "y" ]; then
@@ -340,16 +284,12 @@ if [ "$CHOICE" = "y" ]; then
     $FASTBOOT erase userdata >/dev/null 2>&1
     $FASTBOOT erase metadata >/dev/null 2>&1
     say "- frp / userdata / metadata  [ok]"
-    DONE=$((DONE + 3))
-    progress "$DONE" "$TOTAL"
 fi
 
 section "HOÀN TẤT  /  ALL DONE"
 say "Thiết bị sẽ tự khởi động lại. Vui lòng đợi 10-15 phút."
 if [ "$FLASH_MODE" = "AB" ]; then
     $FASTBOOT set_active a >/dev/null 2>&1
-    DONE=$((DONE + 1))
-    progress "$DONE" "$TOTAL"
 fi
 
 if [ "$ACT_ON" = "1" ]; then
@@ -361,8 +301,6 @@ if [ "$ACT_ON" = "1" ]; then
     fi
 fi
 $FASTBOOT reboot
-DONE=$((DONE + 1))
-progress "$DONE" "$TOTAL"
 hr
 read -r -p "Nhấn Enter để thoát... " _
 exit 0
