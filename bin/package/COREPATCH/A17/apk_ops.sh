@@ -138,7 +138,7 @@ decompile_jar() {
 # In ra cung mot file smali o cac thu muc dex KHAC (smali_classes2..).
 #
 # decompile_jar dat classes.dex -> smali/, classes2.dex -> smali_classes2/ ...
-# Nhung moi call site trong jar_patcher_*.sh deu truyen "$dir/smali/<path>".
+# Nhung moi call site trong patch.sh deu truyen "$dir/smali/<path>".
 # Class nam o dex khac thi patch im lang khong chay - khong loi, khong canh bao,
 # chi la ROM ra khong co tac dung do. Ham nay cho cac helper trong patching.sh
 # thu tiep cac dex con lai khi duong dan goc khong ton tai.

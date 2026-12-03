@@ -92,7 +92,7 @@ cp bin/ddevice/targets/android17.env bin/ddevice/targets/android18.env
 #    sửa TARGET_ANDROID=18, TARGET_SDK=38, TARGET_STATUS=experimental
 
 # 2. Patcher framework (bắt buộc - thiếu là ROM không boot)
-cp bin/package/COREPATCH/A17/patch.sh bin/package/COREPATCH/jar_patcher_a18.sh
+cp -r bin/package/COREPATCH/A17 bin/package/COREPATCH/A18
 #    sửa API_LEVEL=38, đổi nhãn log
 
 # 3. Mở khoá router: bin/package/COREPATCH/update.sh
@@ -114,7 +114,7 @@ dispatch theo thư mục.
 
 | Dùng chung được | Phải riêng theo phiên bản |
 |---|---|
-| `Fonts`, `MultiLang` (regex `^OS[4-9]`) | `COREPATCH/jar_patcher_a*.sh` |
+| `Fonts`, `MultiLang` (regex `^OS[4-9]`) | `COREPATCH/A*/patch.sh` |
 | `Xiaomi_NoLowEnd` (prop) | `SukiSU/patch.sh` (KMI theo kernel) |
 | `DISABLE_AVB` (vbmeta) | `gmsservices/maps/A*` |
 | `Settings_ROMInformation` (APKEditor) | `PRECHINAFIX/patches/*.json` (theo base ROM) |
