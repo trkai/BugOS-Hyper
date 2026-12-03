@@ -20,6 +20,7 @@ set "ACT_PS=META-INF\bin\activation.ps1"
 set "PSCMD=powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File"
 set "ACT_TICKET=%TEMP%\bugos-flash.ticket"
 set "ACT_IMG_KEY=%TEMP%\bugos-image.key"
+set "ACT_STATUS=%TEMP%\bugos-act.status"
 set "BAR==========================================================================================="
 
 echo(!BAR!
@@ -147,13 +148,20 @@ if "!ACT_ON!"=="1" (
     echo(!BAR!
     echo   Serial: !SERIAL!
     echo   Đang xin lượt flash từ server...
-    !PSCMD! "!ACT_PS!" flash-authorize -Api "!ACT_URL!" -Serial "!SERIAL!" -BuildId "!BUILD_ID!" -Installer windows -Ticket "!ACT_TICKET!" -Pubkey "!ACT_KEY!"
+    if exist "!ACT_STATUS!" del /q "!ACT_STATUS!" >nul 2>&1
+    !PSCMD! "!ACT_PS!" flash-authorize -Api "!ACT_URL!" -Serial "!SERIAL!" -BuildId "!BUILD_ID!" -Installer windows -Ticket "!ACT_TICKET!" -Pubkey "!ACT_KEY!" -StatusFile "!ACT_STATUS!" >nul
     if errorlevel 1 (
         color 0E
-        echo   [X] Serial chưa được đăng ký hoặc đã hết lượt flash.
-        echo       Liên hệ admin để cấp thêm lượt.
+        echo       Cần cấp thêm lượt trong app admin, hoặc kiểm tra kết nối mạng.
         pause
         exit /b 1
+    )
+    set "REM_LEFT="
+    if exist "!ACT_STATUS!" for /f "usebackq tokens=1,2 delims==" %%a in ("!ACT_STATUS!") do set "REM_LEFT=%%b"
+    if defined REM_LEFT (
+        echo   [OK] Đã cấp lượt flash. Còn !REM_LEFT! lượt.
+    ) else (
+        echo   [OK] Đã cấp lượt flash.
     )
 )
 
@@ -175,13 +183,14 @@ if "!IMG_ENC!"=="1" (
         exit /b 1
     )
     echo   Đang lấy khóa giải mã image...
-    !PSCMD! "!ACT_PS!" image-key -Api "!ACT_URL!" -Serial "!SERIAL!" -BuildId "!BUILD_ID!" -Ticket "!ACT_TICKET!" -Pubkey "!ACT_KEY!" -Out "!ACT_IMG_KEY!"
+    !PSCMD! "!ACT_PS!" image-key -Api "!ACT_URL!" -Serial "!SERIAL!" -BuildId "!BUILD_ID!" -Ticket "!ACT_TICKET!" -Pubkey "!ACT_KEY!" -Out "!ACT_IMG_KEY!" >nul
     if errorlevel 1 (
         color 0E
         echo   [X] Không lấy được image key.
         pause
         exit /b 1
     )
+    echo   [OK] Đã lấy khóa giải mã.
     !PSCMD! "!ACT_PS!" decrypt-tree -Root . -KeyFile "!ACT_IMG_KEY!" -BuildId "!BUILD_ID!" -KeepEncrypted
     if errorlevel 1 (
         call :CLEANUP_IMAGES
@@ -190,6 +199,7 @@ if "!IMG_ENC!"=="1" (
         pause
         exit /b 1
     )
+    echo   [OK] Đã giải mã xong.
 )
 
 echo(!BAR!
@@ -212,8 +222,6 @@ for %%F in ("images\*") do if /I not "%%~xF"==".enc" (
 )
 if exist "super.img" set /a TOTAL+=1
 if /I "!CHOICE!"=="y" set /a TOTAL+=3
-if "!FLASH_MODE!"=="AB" set /a TOTAL+=1
-set /a TOTAL+=1
 set /a DONE=0
 call :PROGRESS !DONE! !TOTAL!
 
@@ -284,13 +292,11 @@ echo   HOÀN TẤT  /  ALL DONE
 echo   Thiết bị sẽ tự khởi động lại. Vui lòng đợi 10-15 phút.
 if "!FLASH_MODE!"=="AB" (
     !FASTBOOT! set_active a >nul 2>&1
-    set /a DONE+=1
-    call :PROGRESS !DONE! !TOTAL!
 )
 
 if "!ACT_ON!"=="1" (
     echo   Đang xác nhận lượt flash...
-    !PSCMD! "!ACT_PS!" flash-consume -Api "!ACT_URL!" -Serial "!SERIAL!" -Ticket "!ACT_TICKET!"
+    !PSCMD! "!ACT_PS!" flash-consume -Api "!ACT_URL!" -Serial "!SERIAL!" -Ticket "!ACT_TICKET!" >nul
     if errorlevel 1 (
         color 0E
         echo   [!] Flash xong nhưng chưa trừ được lượt. Báo admin serial !SERIAL!.
@@ -299,8 +305,6 @@ if "!ACT_ON!"=="1" (
     )
 )
 !FASTBOOT! reboot
-set /a DONE+=1
-call :PROGRESS !DONE! !TOTAL!
 echo(!BAR!
 title Classic ROM Installer - Done
 call :CLEANUP_IMAGES
@@ -313,7 +317,6 @@ if not "!IMG_ENC!"=="1" goto :CLEANUP_DONE
 del /q "images\*.img" >nul 2>&1
 del /q "super.img" >nul 2>&1
 del /q "*.img.zst" >nul 2>&1
-echo   [i] Đã xóa image plaintext tạm (giữ file .enc).
 :CLEANUP_DONE
 exit /b 0
 
@@ -323,6 +326,9 @@ set "CUR=%~1"
 set "TOT=%~2"
 if %TOT% LEQ 0 set "TOT=1"
 set /a PCT=CUR*100/TOT
+rem Kep o 100%: DONE co the nhinh hon TOTAL (chia nguyen + cac buoc dem
+rem lech nhau) nen truoc day thanh tien trinh chay toi 101%.
+if %PCT% GTR 100 set "PCT=100"
 set /a FILLED=PCT/5
 set "FILL="
 set "EMPTY="

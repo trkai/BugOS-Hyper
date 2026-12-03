@@ -42,6 +42,7 @@ param(
     [string]$Out,
     [string]$KeyFile,
     [string]$Root = '.',
+    [string]$StatusFile,
     [switch]$KeepEncrypted
 )
 
@@ -94,10 +95,10 @@ function Initialize-Tls {
 }
 
 function Invoke-ApiPost {
-    param([string]$Url, [hashtable]$Body)
+    param([string]$Url, [hashtable]$Payload)
 
     Initialize-Tls
-    $json = $Body | ConvertTo-Json -Compress
+    $json = $Payload | ConvertTo-Json -Compress
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
 
     try {
@@ -105,22 +106,36 @@ function Invoke-ApiPost {
             -Body $bytes -TimeoutSec 40 -UseBasicParsing -ErrorAction Stop
         return $raw
     } catch {
-        # Doc body loi tu server (vd {"ok":false,"error":"Serial chua duoc dang ky"})
+        # Lay ly do that tu server (vd "Serial da het luot flash") thay vi
+        # chi hien "The remote server returned an error: (403) Forbidden".
+        # PS 5.1 dat body vao ErrorDetails.Message truoc khi ta doc stream.
+        #
+        # LUU Y: KHONG duoc dat ten bien local la $Body - PowerShell khong phan
+        # biet hoa/thuong, no trung tham so [hashtable]$Payload cu va viec gan
+        # chuoi vao se that bai trong im lang.
         $detail = $null
-        $resp = $null
-        if ($_.Exception.PSObject.Properties['Response']) { $resp = $_.Exception.Response }
-        if ($resp) {
-            try {
-                $stream = $resp.GetResponseStream()
-                if ($stream) {
-                    $reader = New-Object System.IO.StreamReader($stream)
-                    $text = $reader.ReadToEnd()
-                    $reader.Close()
-                    if ($text) {
-                        try { $detail = ($text | ConvertFrom-Json).error } catch { $detail = $text }
+        $errText = $null
+
+        try { $errText = $_.ErrorDetails.Message } catch { $errText = $null }
+
+        if (-not $errText) {
+            $resp = $null
+            if ($_.Exception.PSObject.Properties['Response']) { $resp = $_.Exception.Response }
+            if ($resp) {
+                try {
+                    $stream = $resp.GetResponseStream()
+                    if ($stream) {
+                        $reader = New-Object System.IO.StreamReader($stream)
+                        $errText = $reader.ReadToEnd()
+                        $reader.Close()
                     }
-                }
-            } catch { }
+                } catch { }
+            }
+        }
+
+        if ($errText) {
+            try { $detail = ($errText | ConvertFrom-Json).error } catch { $detail = $null }
+            if (-not $detail) { $detail = $errText }
         }
         if (-not $detail) { $detail = $_.Exception.Message }
         throw $detail
@@ -333,15 +348,13 @@ function Invoke-DecryptTree {
         $dir = [System.IO.Path]::GetDirectoryName($outPath)
         if ($dir -and -not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir -Force }
 
-        Write-Output ("[..] " + $plainRel)
+        Write-Output ("   - " + $plainRel)
         Invoke-DecryptFile -InPath $f.FullName -OutPath $outPath -AadName $plainRel `
             -Build $Build -SymKey $symKey -WinRT $w
 
         if (-not $Keep) { Remove-Item -LiteralPath $f.FullName -Force }
         $count++
     }
-
-    Write-Output ("[OK] Da giai ma $count file")
 }
 
 # ----------------------------------------------------------------------- main
@@ -368,7 +381,7 @@ try {
             }
             $url = $Api.TrimEnd('/') + '/v1/flash/authorize'
             try {
-                $res = Invoke-ApiPost -Url $url -Body @{
+                $res = Invoke-ApiPost -Url $url -Payload @{
                     serial    = $Serial
                     build_id  = $BuildId
                     installer = $Installer
@@ -385,6 +398,12 @@ try {
             $dir = [System.IO.Path]::GetDirectoryName($Ticket)
             if ($dir -and -not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir -Force }
             [System.IO.File]::WriteAllText($Ticket, $res.ticket + "`n", (New-Object System.Text.UTF8Encoding($false)))
+
+            # Installer doc file nay de in "con N luot" bang tieng Viet co dau,
+            # thay vi bat nguoi dung doc dong ASCII tu script.
+            if ($StatusFile) {
+                [System.IO.File]::WriteAllText($StatusFile, "remaining=" + $res.remaining_flashes + "`n", (New-Object System.Text.UTF8Encoding($false)))
+            }
 
             Write-Output ("[OK] cap flash ticket cho " + $Serial + " (con " + $res.remaining_flashes + " luot)")
             exit 0
@@ -403,7 +422,7 @@ try {
 
             $url = $Api.TrimEnd('/') + '/v1/images/key'
             try {
-                $res = Invoke-ApiPost -Url $url -Body @{
+                $res = Invoke-ApiPost -Url $url -Payload @{
                     serial   = $Serial
                     build_id = $BuildId
                     ticket   = $tok
@@ -425,7 +444,7 @@ try {
 
             $url = $Api.TrimEnd('/') + '/v1/flash/consume'
             try {
-                $res = Invoke-ApiPost -Url $url -Body @{ serial = $Serial; ticket = $tok }
+                $res = Invoke-ApiPost -Url $url -Payload @{ serial = $Serial; ticket = $tok }
             } catch {
                 Fail ($_.Exception.Message) 5
             }
