@@ -82,7 +82,10 @@ jar_util()
     if [[ $1 == "d" ]]; then
         patch "Patching $2 : "
 
-        file_path=$(get_file_dir "$2")
+        # head -n 1: nếu find khớp nhiều bản (một số ROM có bản sao trong
+        # system_ext), chuỗi nhiều dòng sẽ làm `cp` lỗi và bước sau báo sai
+        # thành "không khớp anchor". Lấy bản đầu tiên.
+        file_path=$(get_file_dir "$2" | head -n 1)
         if [[ -z $file_path ]]; then
             error "COREPATCH: ROM không có $2 - DỪNG (thiếu file này thì không thể bypass chữ ký)"
             exit 1
