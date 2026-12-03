@@ -926,6 +926,7 @@ PYEOF
                 # APKEditor in thông điệp lỗi ở ĐẦU build.log rồi mới tới stack;
                 # tail chỉ lấy được các dòng "at com.reandroid..." vô nghĩa.
                 grep -m 3 -E "Exception|Error|error:|Caused by" "$work/build.log" 2>/dev/null
+                head -n 12 "$work/build.log" 2>/dev/null
                 tail -n 5 "$work/build.log" 2>/dev/null
                 return 1
             fi
@@ -934,6 +935,7 @@ PYEOF
             warn "Settings: Rebuild FAILED - giữ APK gốc"
             # Xem chú thích ở nhánh trên: thông điệp thật nằm ở đầu log.
             grep -m 3 -E "Exception|Error|error:|Caused by" "$work/build.log" 2>/dev/null
+            head -n 12 "$work/build.log" 2>/dev/null
             tail -n 5 "$work/build.log" 2>/dev/null
             return 1
         fi
@@ -1003,16 +1005,16 @@ PY
     return 0
 }
 
-# Phần APK dựng cho OS4: bộ asset OxygenOS + anchor smali chỉ khớp Settings của
-# HyperOS 4. Trên MIUI14/OS1/OS2/OS3 rebuild gãy giữa đường, nên bỏ phần APK và
-# GIỮ phần build.prop phía trên - dòng "Phiên bản OS" đọc ro.bugos.osversioncode
-# do chính file này ghi, nên vẫn có dữ liệu dù không vá được APK.
+# Phần APK dựng cho OS3/OS4. Bộ asset OxygenOS + anchor smali viết cho HyperOS 4,
+# nhưng log OS3 04/12 cho thấy 5/6 anchor smali KHỚP trên OS3 (chỉ 'hideDeviceParams'
+# lệch) - cái gãy là bước rebuild, và lúc đó log chỉ in stack nên không biết vì sao.
+# Vì vậy bật lại cho OS3 để lấy nguyên nhân thật. Rebuild hỏng thì APK GỐC được giữ
+# nguyên (patch_settings_apk return 1, không ghi đè) - không thể tạo ROM hỏng.
+# MIUI14/OS1/OS2 vẫn bỏ phần APK, chỉ ghi build.prop phía trên.
 ROM_OS_NOW=$(cat "$WORK_DIR/bin/ddevice/rom_os.txt" 2>/dev/null | tr -d '\r\n ')
 settings_apk_state="skip"
-if [ "$ROM_OS_NOW" != "OS4" ]; then
-    mods "Settings: bỏ qua phần APK - chỉ áp cho OS4 (ROM này: ${ROM_OS_NOW:-?})"
-    settings_apk_state="skip"
-else
+case "$ROM_OS_NOW" in
+OS3|OS4)
     idx=0
     found=0
     settings_failed=0
@@ -1031,7 +1033,12 @@ else
     else
         settings_apk_state="ok"
     fi
-fi
+    ;;
+*)
+    mods "Settings: bỏ qua phần APK - chỉ áp cho OS3/OS4 (ROM này: ${ROM_OS_NOW:-?})"
+    settings_apk_state="skip"
+    ;;
+esac
 
 rm -rf "$WORK_ROOT"
 # Dòng "Done!" trước đây in ở MỌI trường hợp, kể cả khi APK giữ nguyên bản gốc -
@@ -1039,7 +1046,7 @@ rm -rf "$WORK_ROOT"
 # Giờ nói đúng việc đã làm, để log không đánh lừa người đọc.
 case "$settings_apk_state" in
     ok)      mods "BugOS ROM Information Integration Done!" ;;
-    skip)    mods "BugOS ROM Information: chỉ ghi prop - APK Settings giữ nguyên (chỉ vá trên OS4)" ;;
+    skip)    mods "BugOS ROM Information: chỉ ghi prop - APK Settings giữ nguyên (chỉ vá trên OS3/OS4)" ;;
     failed)  warn "BugOS ROM Information: KHÔNG ghi được Settings.apk - giữ bản gốc, dòng Phiên bản OS sẽ không hiện" ;;
     missing) warn "BugOS ROM Information: không có Settings.apk - chỉ ghi prop" ;;
     *)       mods "BugOS ROM Information Integration Done!" ;;
