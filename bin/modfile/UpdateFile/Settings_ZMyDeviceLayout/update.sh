@@ -22,7 +22,7 @@ work_dir=$(pwd)
 source "$work_dir/functions.sh"
 
 MAIN="$work_dir/build/baserom/images"
-MOD="$work_dir/bin/modfile/UpdateFile/Settings_MyDeviceLayout"
+MOD="$work_dir/bin/modfile/UpdateFile/Settings_ZMyDeviceLayout"
 APKEDITOR_JAR="$work_dir/bin/apktool/apke.jar"
 TMP="$work_dir/.settings_mydevice"
 
