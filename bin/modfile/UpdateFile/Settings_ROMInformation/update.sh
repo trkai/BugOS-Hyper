@@ -1008,20 +1008,39 @@ PY
 # GIỮ phần build.prop phía trên - dòng "Phiên bản OS" đọc ro.bugos.osversioncode
 # do chính file này ghi, nên vẫn có dữ liệu dù không vá được APK.
 ROM_OS_NOW=$(cat "$WORK_DIR/bin/ddevice/rom_os.txt" 2>/dev/null | tr -d '\r\n ')
+settings_apk_state="skip"
 if [ "$ROM_OS_NOW" != "OS4" ]; then
     mods "Settings: bỏ qua phần APK - chỉ áp cho OS4 (ROM này: ${ROM_OS_NOW:-?})"
+    settings_apk_state="skip"
 else
     idx=0
     found=0
+    settings_failed=0
     while IFS= read -r apk; do
         [ -f "$apk" ] || continue
         found=$((found + 1))
         idx=$((idx + 1))
-        patch_settings_apk "$apk" "$idx"
+        patch_settings_apk "$apk" "$idx" || settings_failed=$((settings_failed + 1))
     done < <(find "$MAIN_FOLDER" -type f -name "Settings.apk" 2>/dev/null)
 
-    [ "$found" -eq 0 ] && warn "Không tìm thấy Settings.apk trong images"
+    if [ "$found" -eq 0 ]; then
+        warn "Không tìm thấy Settings.apk trong images"
+        settings_apk_state="missing"
+    elif [ "$settings_failed" -gt 0 ]; then
+        settings_apk_state="failed"
+    else
+        settings_apk_state="ok"
+    fi
 fi
 
 rm -rf "$WORK_ROOT"
-mods "BugOS ROM Information Integration Done!"
+# Dòng "Done!" trước đây in ở MỌI trường hợp, kể cả khi APK giữ nguyên bản gốc -
+# log OS3 04/12 đọc như thể đã vá xong, trong khi Settings.apk không được ghi.
+# Giờ nói đúng việc đã làm, để log không đánh lừa người đọc.
+case "$settings_apk_state" in
+    ok)      mods "BugOS ROM Information Integration Done!" ;;
+    skip)    mods "BugOS ROM Information: chỉ ghi prop - APK Settings giữ nguyên (chỉ vá trên OS4)" ;;
+    failed)  warn "BugOS ROM Information: KHÔNG ghi được Settings.apk - giữ bản gốc, dòng Phiên bản OS sẽ không hiện" ;;
+    missing) warn "BugOS ROM Information: không có Settings.apk - chỉ ghi prop" ;;
+    *)       mods "BugOS ROM Information Integration Done!" ;;
+esac
