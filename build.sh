@@ -494,15 +494,18 @@ if ! grep -q "ro.build.ab_update=true" "$work_dir/build/baserom/images/vendor/bu
 fi
 
 # ----> THÊM PROP TÙY CHỈNH <----
-info "Đang thêm prop persist.sys.zk.multi=1..."
+# Prop này là điều kiện bật của các overlay đa ngôn ngữ (android:isStatic +
+# requiredSystemPropertyName). Đổi tên ZK -> BugOS thì phải đổi Ở ĐÂY và trong
+# manifest của cả 62 overlay, nếu lệch một chỗ là overlay không được nạp.
+info "Đang thêm prop persist.sys.bugos.multi=1..."
 for f in \
     "$work_dir/build/baserom/images/system/system/build.prop" \
     "$work_dir/build/baserom/images/product/etc/build.prop"; do
     if [ -f "$f" ]; then
-        sed -i '/^persist\.sys\.zk\.multi=/d' "$f"
+        sed -i -e '/^persist\.sys\.zk\.multi=/d' -e '/^persist\.sys\.bugos\.multi=/d' "$f"
         # đảm bảo file kết thúc bằng xuống dòng trước khi thêm
         [ -n "$(tail -c1 "$f")" ] && echo "" >> "$f"
-        echo "persist.sys.zk.multi=1" >> "$f"
+        echo "persist.sys.bugos.multi=1" >> "$f"
     fi
 done
 

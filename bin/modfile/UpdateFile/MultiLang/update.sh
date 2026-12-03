@@ -83,6 +83,7 @@ if [[ $deviceTYPE == "China" ]]; then
                 -e '/^ro\.miui\.cust_variant=/d'
                 -e '/^ro\.vendor\.audio\.spk\.clean=/d'
                 -e '/^persist\.sys\.zk\.multi=/d'
+                -e '/^persist\.sys\.bugos\.multi=/d'
             )
             [ "$KEEP_BUILD_REGION" = "true" ] || sed_args+=(-e '/^ro\.miui\.build\.region=/d')
 
@@ -111,7 +112,7 @@ if [[ $deviceTYPE == "China" ]]; then
                 [ "$KEEP_BUILD_REGION" = "true" ] || echo "ro.miui.build.region=global"
                 echo "ro.miui.cust_variant=vn"
                 echo "ro.vendor.audio.spk.clean=true"
-                echo "persist.sys.zk.multi=1"
+                echo "persist.sys.bugos.multi=1"
             } >> "$prop"
 
             # ROM China: nếu gốc không có build.region thì ghi thẳng "cn" thay vì
