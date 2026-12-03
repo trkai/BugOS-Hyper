@@ -68,6 +68,22 @@ rm -f "$target_out_dir/META-INF/updater-script"
 cp -rf $work_dir/bin/script2flash/*.bat "$target_out_dir/" 2>/dev/null || true
 cp -rf $work_dir/bin/script2flash/*.sh "$target_out_dir/" 2>/dev/null || true
 
+# Ép CRLF cho .bat / .cmd: CI checkout trên Linux trả LF (do `* text=auto`),
+# mà cmd.exe gặp .bat LF-only sẽ parse sai từng dòng -> installer không chạy.
+for _b in "$target_out_dir"/*.bat "$target_out_dir"/*.cmd; do
+    [ -f "$_b" ] || continue
+    sed -i 's/\r$//' "$_b" 2>/dev/null || true
+    sed -i 's/$/\r/' "$_b" 2>/dev/null || true
+done
+unset _b
+
+# Ngược lại: .sh phải là LF thuần, CRLF ở shebang làm Linux báo "bad interpreter".
+for _s in "$target_out_dir"/*.sh; do
+    [ -f "$_s" ] || continue
+    sed -i 's/\r$//' "$_s" 2>/dev/null || true
+done
+unset _s
+
 # cust.img: chỉ dùng bản mẫu trong repo khi ROM không có cust thật.
 #
 # Bản mẫu chỉ 2 MB. Trước đây `cp -rf` chạy SAU bước mv nên nó đè lên cust.img
