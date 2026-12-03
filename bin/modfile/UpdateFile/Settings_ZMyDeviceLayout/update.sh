@@ -42,6 +42,12 @@ if ! command -v java >/dev/null 2>&1; then
     warn "Settings_ZMyDeviceLayout: thiếu java - bỏ qua"
     exit 0
 fi
+# Bắt lỗi "đổi tên thư mục mà quên sửa biến MOD": nếu thiếu, python3 sẽ chỉ in
+# "can't open file ..." rồi script rơi vào nhánh warn chung, rất khó lần.
+if [ ! -f "$MOD/patch.py" ]; then
+    warn "Settings_ZMyDeviceLayout: không thấy $MOD/patch.py - kiểm tra biến MOD ở đầu file - giữ nguyên APK gốc"
+    exit 0
+fi
 
 mods "Settings_ZMyDeviceLayout: patch ${SETTINGS#"$MAIN"/}"
 rm -rf "$TMP"
