@@ -1,4 +1,4 @@
-# Target Android: từ MIUI 13 đến OS4
+# Target Android: từ MIUI 14 đến OS4
 
 Tài liệu này mô tả cách BugOS áp mod theo phiên bản Android. Cấu trúc
 `bin/modfile/OS<n>` + `bin/package/...` được giữ nguyên; việc tách thực hiện bằng
@@ -8,7 +8,6 @@ Tài liệu này mô tả cách BugOS áp mod theo phiên bản Android. Cấu t
 
 | Phiên bản | Android | SDK | Patcher | Mod dir |
 |---|---|---|---|---|
-| MIUI 13 | 12 / 12L | 31, 32 | `A13/patch.sh` | `bin/modfile/MIUI13` |
 | MIUI 14 | 13 | 33 | `A13/patch.sh` | `bin/modfile/MIUI14` |
 | OS1 | 14 | 34 | `A14/patch.sh` | `bin/modfile/OS1` |
 | OS2 | 15 | 35 | `A15/patch.sh` | `bin/modfile/OS2` |

@@ -333,9 +333,8 @@ step "Debloat"
 bash $work_dir/bin/ddevice/DEBLOAT/debloat.sh
 
 # Mỗi OS có dispatcher riêng trong bin/modfile/<OS>/. Gọi TẤT CẢ rồi để từng
-# script tự chặn: cần vậy vì MIUI13 và MIUI14 dùng chung ROM_OS="MIUI", chúng
-# phân biệt nhau bằng androidver chứ không bằng tên thư mục. Thư mục rỗng thì
-# dispatch_mods tự bỏ qua.
+# script tự chặn theo rom_os - nhờ vậy thêm/bớt một nhánh chỉ cần thêm/bớt thư
+# mục, không phải sửa file này. Thư mục rỗng thì dispatch_mods tự bỏ qua.
 rom_os_dir=$(cat "$work_dir/bin/ddevice/rom_os.txt" 2>/dev/null | tr -d '\r\n ')
 step "Mod theo máy (${rom_os_dir:-?} / Universal)"
 for _osdir in "$work_dir"/bin/modfile/*/; do

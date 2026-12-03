@@ -114,8 +114,8 @@ fi
 source "$TARGET_ENV"
 
 # TARGET_SDK có thể là MỘT giá trị hoặc danh sách cách nhau bằng dấu cách.
-# Cần danh sách vì cùng một nhánh HyperOS có thể chạy trên nhiều SDK: Android 12
-# là 31 còn 12L là 32, và MIUI13 nằm ở cả hai.
+# Giữ dạng danh sách để sau này có nhánh chạy trên nhiều SDK (Android 12/12L từng
+# là một ví dụ: 31 và 32). Hiện mỗi target chỉ dùng một giá trị.
 if [ -n "$TARGET_SDK" ] && [ -n "$SDK_LEVEL" ]; then
     sdk_ok=0
     for _s in $TARGET_SDK; do
