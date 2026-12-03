@@ -33,6 +33,9 @@ ACT_IMG_KEY="${XDG_CACHE_HOME:-$HOME/.cache}/bugos/image.key"
 IMG_DECRYPTED=0
 cleanup_images() {
     if [ "$IMG_DECRYPTED" = "1" ]; then
+        # Xoa vai GB image da giai ma. Chay qua trap EXIT nen truoc day khong in
+        # gi, de tuong la installer treo sau khi bam Enter.
+        say "Đang dọn file ảnh tạm (vài GB) - có thể mất vài phút..."
         rm -f images/*.img super.img *.img.zst 2>/dev/null
     fi
 }
@@ -288,6 +291,9 @@ if [ "$FLASH_MODE" = "AB" ]; then
     $FASTBOOT set_active a >/dev/null 2>&1
 fi
 
+# Reboot TRUOC buoc xac nhan luot: doi goi mang xong moi reboot thi may dung
+# yen them vai chuc giay sau chu "ALL DONE", de tuong nhu bi treo.
+$FASTBOOT reboot
 if [ "$ACT_ON" = "1" ]; then
     say "Đang xác nhận lượt flash..."
     if "$ACT_CLIENT" flash-consume --api "$ACT_URL" --serial "$SERIAL" --ticket "$ACT_TICKET"; then
@@ -296,7 +302,6 @@ if [ "$ACT_ON" = "1" ]; then
         err "[!] Flash xong nhưng chưa trừ được lượt. Báo admin serial $SERIAL."
     fi
 fi
-$FASTBOOT reboot
 hr
 read -r -p "Nhấn Enter để thoát... " _
 exit 0

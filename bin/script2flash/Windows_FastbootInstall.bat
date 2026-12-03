@@ -256,6 +256,10 @@ if "!FLASH_MODE!"=="AB" (
     !FASTBOOT! set_active a >nul 2>&1
 )
 
+rem Reboot TRUOC buoc xac nhan luot. Truoc day lenh reboot nam SAU, nen may phai
+rem cho goi mang flash-consume xong (TimeoutSec 40) moi khoi dong lai - nguoi
+rem dung thay nhu bi treo sau chu "ALL DONE".
+!FASTBOOT! reboot
 if "!ACT_ON!"=="1" (
     echo   Đang xác nhận lượt flash...
     !PSCMD! "!ACT_PS!" flash-consume -Api "!ACT_URL!" -Serial "!SERIAL!" -Ticket "!ACT_TICKET!" >nul
@@ -266,7 +270,6 @@ if "!ACT_ON!"=="1" (
         echo   [OK] Đã trừ lượt flash.
     )
 )
-!FASTBOOT! reboot
 echo(!BAR!
 title Classic ROM Installer - Done
 call :CLEANUP_IMAGES
@@ -276,8 +279,12 @@ exit /b 0
 
 :CLEANUP_IMAGES
 if not "!IMG_ENC!"=="1" goto :CLEANUP_DONE
+rem Xoa vai GB image da giai ma. Tren Windows viec nay chay NGAY TRUOC "Press any
+rem key", khong in gi, nen rat de tuong la installer bi treo.
+echo   Đang dọn file ảnh tạm (vài GB) - có thể mất vài phút...
 del /q "images\*.img" >nul 2>&1
 del /q "super.img" >nul 2>&1
 del /q "*.img.zst" >nul 2>&1
+echo   [OK] Đã dọn xong.
 :CLEANUP_DONE
 exit /b 0
