@@ -155,7 +155,7 @@ case "$TARGET_STATUS" in
     experimental)
         # Một dòng thay vì 5 dòng khung: cùng nội dung, log gọn hơn, và không
         # còn 4 dòng WARN trông như 4 lỗi khác nhau.
-        warn "Target Android $ANDROID_VER: EXPERIMENTAL - nhánh CHƯA kiểm chứng trên ROM thật; test kỹ boot / Settings / thông báo / Fake Lock"
+        warn "Target Android $ANDROID_VER: EXPERIMENTAL - nhánh CHƯA kiểm chứng trên ROM thật; test kỹ boot / Settings / thông báo"
         ;;
     *)
         warn "Target Android $ANDROID_VER: trạng thái '$TARGET_STATUS' (không rõ) - vẫn tiếp tục"
