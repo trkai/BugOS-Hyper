@@ -27,4 +27,5 @@ bin/script2flash/META-INF/com/google/android/updater-script text eol=lf
 *.jar binary
 *.dex binary
 *.apk binary
+*.so binary
 bin/script2flash/META-INF/bin/activation-client* binary
