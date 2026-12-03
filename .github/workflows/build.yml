@@ -133,6 +133,11 @@ jobs:
           echo "Upload lên Google Drive: $DEST"
           # Google thường trả 429 "automated queries" khi upload lớn/chạy song song.
           # Giảm transfers/checkers + tpslimit để tránh bị chặn.
+          #
+          # 429 dạng này trả về một trang HTML của Google, không phải JSON lỗi API
+          # -> là chặn theo IP/client chứ không phải hết quota, thử lại từ cùng
+          # runner cũng vô ích. Vì vậy chỉ thử 2 lần rồi nhường cho Gofile, thay
+          # vì 5 lần x 20s làm build chậm thêm 2 phút mà vẫn hỏng.
           rclone copy "$ROM_ZIP_PATH" "$DEST" \
             --drive-chunk-size 128M \
             --drive-upload-cutoff 128M \
@@ -140,9 +145,9 @@ jobs:
             --checkers 1 \
             --tpslimit 2 \
             --tpslimit-burst 2 \
-            --retries 5 \
+            --retries 2 \
             --low-level-retries 20 \
-            --retries-sleep 20s \
+            --retries-sleep 15s \
             --stats 30s --stats-one-line
 
           LINK=$(rclone link "$DEST/$(basename "$ROM_ZIP_PATH")" 2>/dev/null || true)
