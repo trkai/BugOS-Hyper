@@ -923,12 +923,17 @@ PYEOF
             rm -f "$work/new.apk"
             if ! $APKEDITOR b -f -i "$out" -o "$work/new.apk" > "$work/build.log" 2>&1 || [ ! -s "$work/new.apk" ]; then
                 warn "Settings: Rebuild FAILED (cả PNG lẫn vector) - giữ APK gốc"
+                # APKEditor in thông điệp lỗi ở ĐẦU build.log rồi mới tới stack;
+                # tail chỉ lấy được các dòng "at com.reandroid..." vô nghĩa.
+                grep -m 3 -E "Exception|Error|error:|Caused by" "$work/build.log" 2>/dev/null
                 tail -n 5 "$work/build.log" 2>/dev/null
                 return 1
             fi
             mods "Settings: Rebuild lại bằng vector OK"
         else
             warn "Settings: Rebuild FAILED - giữ APK gốc"
+            # Xem chú thích ở nhánh trên: thông điệp thật nằm ở đầu log.
+            grep -m 3 -E "Exception|Error|error:|Caused by" "$work/build.log" 2>/dev/null
             tail -n 5 "$work/build.log" 2>/dev/null
             return 1
         fi
