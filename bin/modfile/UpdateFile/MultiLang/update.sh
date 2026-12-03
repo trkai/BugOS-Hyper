@@ -41,8 +41,19 @@ if [[ $deviceTYPE == "China" ]]; then
     # Trước đây có hai thư mục: updatesource/ (OS3) và updatesource_os4/ (OS4).
     # Đã kiểm tra 62 file của hai bên giống hệt nhau từng byte, nên chỉ giữ
     # bản OS4 - tránh hai nguồn có thể lệch nhau về sau.
+    #
+    # Bộ CN3.1 (@zuri1503 × ProjectZK) so lại lần nữa: 61/62 file vẫn giống hệt
+    # bản OS4, CHỈ BugOS.Multi.SystemUI.apk khác (12.84 MB vs 12.82 MB) vì overlay
+    # này bám vào SystemUI của từng bản ROM. Nên updatesource_os3/ chỉ chứa đúng
+    # file khác biệt đó, không nhân bản 368 MB cho phần giống nhau.
     mods "Applying BugOS.Multi overlay (updatesource_os4)"
     cp -rf "$work_dir/bin/modfile/UpdateFile/MultiLang/updatesource_os4/"* "$MAIN_FOLDER/product/overlay/"
+
+    # OS3: ghi đè overlay SystemUI bằng bản CN3.1 (chép sau nên thắng).
+    if [ "$rom_os" = "OS3" ] && [ -d "$work_dir/bin/modfile/UpdateFile/MultiLang/updatesource_os3" ]; then
+        cp -rf "$work_dir/bin/modfile/UpdateFile/MultiLang/updatesource_os3/"* "$MAIN_FOLDER/product/overlay/"
+        mods "OS3: ghi đè BugOS.Multi.SystemUI bằng bản CN3.1"
+    fi
 
     # 2. Thiết lập cấu hình vùng cho First-Boot OOBE
     if [ -d "$MAIN_FOLDER/system_ext" ] && [ -f "$work_dir/bin/modfile/UpdateFile/MultiLang/cust.prop" ]; then
