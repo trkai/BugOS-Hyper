@@ -127,8 +127,12 @@ jobs:
           fi
           rclone version | head -n 1
 
-          mkdir -p "$HOME/.config/rclone"
-          printf '%s\n' "$RCLONE_CONF" > "$HOME/.config/rclone/rclone.conf"
+          # KHÔNG ghi vào $HOME: setup.sh chạy bằng sudo nên có thể đã tạo
+          # ~/.config/rclone thuộc root, và bước này chạy bằng user runner ->
+          # "Permission denied" (đã gặp thật). Dùng file riêng trong
+          # $RUNNER_TEMP rồi truyền --config, không đụng $HOME nữa.
+          RCLONE_CFG="$RUNNER_TEMP/rclone.conf"
+          printf '%s\n' "$RCLONE_CONF" > "$RCLONE_CFG"
 
           echo "Upload lên Google Drive: $DEST"
           # Google thường trả 429 "automated queries" khi upload lớn/chạy song song.
@@ -138,7 +142,7 @@ jobs:
           # -> là chặn theo IP/client chứ không phải hết quota, thử lại từ cùng
           # runner cũng vô ích. Vì vậy chỉ thử 2 lần rồi nhường cho Gofile, thay
           # vì 5 lần x 20s làm build chậm thêm 2 phút mà vẫn hỏng.
-          rclone copy "$ROM_ZIP_PATH" "$DEST" \
+          rclone copy --config "$RCLONE_CFG" "$ROM_ZIP_PATH" "$DEST" \
             --drive-chunk-size 128M \
             --drive-upload-cutoff 128M \
             --transfers 1 \
@@ -150,7 +154,7 @@ jobs:
             --retries-sleep 15s \
             --stats 30s --stats-one-line
 
-          LINK=$(rclone link "$DEST/$(basename "$ROM_ZIP_PATH")" 2>/dev/null || true)
+          LINK=$(rclone link --config "$RCLONE_CFG" "$DEST/$(basename "$ROM_ZIP_PATH")" 2>/dev/null || true)
           if [ -z "$LINK" ]; then
             echo "Upload xong nhưng không tạo được link chia sẻ"
             exit 1

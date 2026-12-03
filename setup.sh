@@ -19,7 +19,10 @@ pip3 install --no-cache-dir ConfigObj telebot setuptools
 if curl -fsSL --max-time 120 -o /tmp/rclone.zip https://downloads.rclone.org/rclone-current-linux-amd64.zip; then
     if unzip -q -o /tmp/rclone.zip -d /tmp/rclone_unzip \
         && sudo install -m 0755 /tmp/rclone_unzip/rclone-*/rclone /usr/local/bin/rclone; then
-        echo "rclone: dùng bản chính thức $(rclone version | head -n 1)"
+        # HOME=/tmp: setup.sh chạy bằng sudo, để rclone tạo ~/.config/rclone
+        # trong $HOME thật thì thư mục đó thuộc root và bước upload sau
+        # (chạy bằng user runner) sẽ bị "Permission denied".
+        echo "rclone: dùng bản chính thức $(HOME=/tmp rclone version | head -n 1)"
     else
         echo "rclone: giải nén/cài bản chính thức thất bại - giữ bản apt"
     fi
