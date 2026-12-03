@@ -10,14 +10,13 @@ LICENES = "Apache 2.0"
 VERSION = "1.0"
 
 # BugOS: script do BugOS them vao /system/bin, phai giu 0755.
-# fspatch ep MOI file .sh duoi /bin thanh 0750 (quy uoc ROM goc), nhung 3 script
+# fspatch ep MOI file .sh duoi /bin thanh 0750 (quy uoc ROM goc), nhung 2 script
 # nay chay bang `/system/bin/sh` duoi domain shell (seclabel u:r:shell:s0) nen
 # can quyen doc cho group/other. Ep 0750 lam service khong chay: da do tren
-# annibale 21/11 - ca 3 service deu "stopped", log khong ton tai.
+# annibale 21/11 - ca 2 service deu "stopped", log khong ton tai.
 BUGOS_EXEC_SCRIPTS = {
     "system/bin/bugos_sukisu_manager.sh",
     "system/bin/bugos-fcm.sh",
-    "system/bin/bugos-fakelock.sh",
 }
 
 
@@ -106,7 +105,7 @@ def fs_patch(fs_file, dir_path) -> tuple:  # 接收两个字典对比
                 # (seclabel u:r:shell:s0). Voi 0750 root:shell thi user root doc
                 # duoc, nhung khi init doi domain hoac script goi `su`/`cmd` thi
                 # mat quyen doc -> service "stopped", root va FCM khong song.
-                # Da do tren annibale 21/11: ca 3 service deu stopped va log
+                # Da do tren annibale 21/11: ca 2 service deu stopped va log
                 # khong ton tai (script chua tung chay).
                 if i in BUGOS_EXEC_SCRIPTS:
                     mode = "0755"

@@ -12,10 +12,6 @@ if ! bash $target_dir/COREPATCH/update.sh; then
     exit 1
 fi
 
-# Fake lock o tang property: dat script + init service vao system image.
-# Chay truoc DISABLE_AVB chi de gom nhom; no khong dung vbmeta.
-bash $target_dir/FAKELOCK/apply.sh
-
 # FCM: mien tru GMS + pha tuong lua PowerKeeper moi lan boot.
 bash $target_dir/FCMFIX/apply.sh
 
