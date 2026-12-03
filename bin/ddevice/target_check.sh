@@ -69,9 +69,13 @@ for p in "${REGION_PROPS[@]}"; do
     fi
 done
 
+# So sánh KHÔNG phân biệt hoa/thường: ROM China có bản ghi "CN", có bản ghi
+# "cn" (MIUI 14 V14.0.27.0.TMRCNXM ghi 'cn' trong product/etc/build.prop).
+# Trước đây so sánh thẳng với "CN" nên ROM China thật bị chặn.
 if [ -n "$ROM_REGION_REAL" ]; then
+    ROM_REGION_UC=$(printf '%s' "$ROM_REGION_REAL" | tr '[:lower:]' '[:upper:]')
     mods "Vùng ROM thực tế: $ROM_REGION_REAL ($REGION_SRC)"
-    if [ "$ROM_REGION_REAL" != "CN" ]; then
+    if [ "$ROM_REGION_UC" != "CN" ]; then
         error "ROM này là vùng '$ROM_REGION_REAL', KHÔNG phải China (CN)."
         error "Repo chỉ build ROM CHINA. Bộ mod de-China sẽ chạy sai trên base Global."
         error "Dừng build - không tạo ra ROM hỏng."
