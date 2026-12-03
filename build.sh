@@ -374,7 +374,13 @@ bash $work_dir/bin/package/FEATURE_UNLOCK/apply.sh
 step "Mod app (UpdateFile)"
 bash $work_dir/bin/modfile/UpdateFile/insupdate.sh
 step "COREPATCH + đóng gói package"
-bash $work_dir/bin/package/patchpackage.sh
+# patchpackage.sh đã fail-fast bên trong, NHƯNG build.sh không có `set -e` nên
+# mã thoát 1 của nó trước đây bị nuốt: build chạy tiếp, đóng gói và xuất ra ROM
+# không có signature bypass -> bootloop. Phải chặn ở đây.
+bash $work_dir/bin/package/patchpackage.sh || {
+    error "Dừng: COREPATCH thất bại - không xuất ROM thiếu signature bypass"
+    exit 1
+}
 
 # ----> ĐIỀU KIỆN ÁP DỤNG ĐỊNH DANH VÀ BẢN QUYỀN <----
 CURRENT_CODENAME="$(cat $work_dir/bin/ddevice/device_code.txt 2>/dev/null)"
