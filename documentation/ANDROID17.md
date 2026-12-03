@@ -11,7 +11,7 @@ Tài liệu này mô tả cách BugOS áp mod theo phiên bản Android. Cấu t
 | MIUI 14 | 13 | 33 | `A13/patch.sh` | `bin/modfile/MIUI14` |
 | OS1 | 14 | 34 | `A14/patch.sh` | `bin/modfile/OS1` |
 | OS2 | 15 | 35 | `A15/patch.sh` | `bin/modfile/OS2` |
-| OS3 | 16 | 36 | `A16/patch.sh` | `bin/modfile/OS3` |
+| OS3 | 15 **hoặc** 16 | 35 / 36 | `A15/patch.sh` (A15) · `A16/patch.sh` (A16) | `bin/modfile/OS3` |
 | OS4 | 17 | 37 | `A17/patch.sh` | `bin/modfile/OS4` |
 
 `bin/ddevice/targets/android<VER>.env` là cổng chặn cho từng phiên bản: sai SDK,
