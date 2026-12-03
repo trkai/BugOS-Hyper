@@ -235,6 +235,18 @@ if [ "$IMG_ENC" = "1" ]; then
     fi
 fi
 
+# Tru luot NGAY sau khi cap luot + lay khoa giai ma, khong doi den cuoi.
+# Nho vay so luot tren server dung ngay, va cuoi buoc flash khong con phai
+# cho goi mang nao nua truoc khi reboot.
+if [ "$ACT_ON" = "1" ]; then
+    say "Đang trừ lượt flash..."
+    if "$ACT_CLIENT" flash-consume --api "$ACT_URL" --serial "$SERIAL" --ticket "$ACT_TICKET"; then
+        say "[OK] Đã trừ lượt flash."
+    else
+        err "[!] Đã cấp lượt nhưng chưa trừ được. Báo admin serial $SERIAL."
+    fi
+fi
+
 section "GIẢI NÉN IMAGE  /  EXTRACTING"
 for f in *.img.zst; do
     [ -e "$f" ] || continue
@@ -295,17 +307,8 @@ if [ "$FLASH_MODE" = "AB" ]; then
     $FASTBOOT set_active a >/dev/null 2>&1
 fi
 
-# Reboot TRUOC buoc xac nhan luot: doi goi mang xong moi reboot thi may dung
-# yen them vai chuc giay sau chu "ALL DONE", de tuong nhu bi treo.
+# Luot da duoc tru truoc khi flash, nen o day chi con reboot.
 $FASTBOOT reboot
-if [ "$ACT_ON" = "1" ]; then
-    say "Đang xác nhận lượt flash..."
-    if "$ACT_CLIENT" flash-consume --api "$ACT_URL" --serial "$SERIAL" --ticket "$ACT_TICKET"; then
-        say "[OK] Đã trừ lượt flash."
-    else
-        err "[!] Flash xong nhưng chưa trừ được lượt. Báo admin serial $SERIAL."
-    fi
-fi
 hr
 read -r -p "Nhấn Enter để thoát... " _
 exit 0

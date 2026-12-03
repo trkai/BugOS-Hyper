@@ -155,13 +155,9 @@ if "!ACT_ON!"=="1" (
         pause
         exit /b 1
     )
-    set "REM_LEFT="
-    if exist "!ACT_STATUS!" for /f "usebackq tokens=1,2 delims==" %%a in ("!ACT_STATUS!") do set "REM_LEFT=%%b"
-    if defined REM_LEFT (
-        echo   [OK] Đã cấp lượt flash. Còn !REM_LEFT! lượt.
-    ) else (
-        echo   [OK] Đã cấp lượt flash.
-    )
+    rem Khong in so luot o day: luot duoc tru ngay sau buoc giai ma image, nen
+    rem con so tu flash-authorize la so TRUOC khi tru - in ra se gay hieu nham.
+    echo   [OK] Đã cấp lượt flash.
 )
 
 set "IMG_ENC=0"
@@ -199,6 +195,27 @@ if "!IMG_ENC!"=="1" (
         exit /b 1
     )
     echo   [OK] Đã giải mã xong.
+)
+
+rem Tru luot NGAY sau khi cap luot + lay khoa giai ma, khong doi den cuoi.
+rem Nho vay so luot tren server dung ngay lap tuc, va cuoi buoc flash khong
+rem con phai cho goi mang nao nua truoc khi reboot.
+if "!ACT_ON!"=="1" (
+    echo   Đang trừ lượt flash...
+    if exist "!ACT_STATUS!" del /q "!ACT_STATUS!" >nul 2>&1
+    !PSCMD! "!ACT_PS!" flash-consume -Api "!ACT_URL!" -Serial "!SERIAL!" -Ticket "!ACT_TICKET!" -StatusFile "!ACT_STATUS!" >nul
+    set "ACT_RC=!errorlevel!"
+    set "REM_AFTER="
+    if exist "!ACT_STATUS!" for /f "usebackq tokens=1,2 delims==" %%a in ("!ACT_STATUS!") do set "REM_AFTER=%%b"
+    if not "!ACT_RC!"=="0" (
+        echo   [!] Đã cấp lượt nhưng chưa trừ được. Báo admin serial !SERIAL!.
+    ) else (
+        if defined REM_AFTER (
+            echo   [OK] Đã trừ lượt flash. Còn !REM_AFTER! lượt.
+        ) else (
+            echo   [OK] Đã trừ lượt flash.
+        )
+    )
 )
 
 echo(!BAR!
@@ -256,20 +273,9 @@ if "!FLASH_MODE!"=="AB" (
     !FASTBOOT! set_active a >nul 2>&1
 )
 
-rem Reboot TRUOC buoc xac nhan luot. Truoc day lenh reboot nam SAU, nen may phai
-rem cho goi mang flash-consume xong (TimeoutSec 40) moi khoi dong lai - nguoi
-rem dung thay nhu bi treo sau chu "ALL DONE".
+rem Luot da duoc tru tu truoc khi flash (xem khoi sau buoc giai ma image),
+rem nen o day chi con reboot.
 !FASTBOOT! reboot
-if "!ACT_ON!"=="1" (
-    echo   Đang xác nhận lượt flash...
-    !PSCMD! "!ACT_PS!" flash-consume -Api "!ACT_URL!" -Serial "!SERIAL!" -Ticket "!ACT_TICKET!" >nul
-    if errorlevel 1 (
-        color 0E
-        echo   [!] Flash xong nhưng chưa trừ được lượt. Báo admin serial !SERIAL!.
-    ) else (
-        echo   [OK] Đã trừ lượt flash.
-    )
-)
 echo(!BAR!
 title Classic ROM Installer - Done
 call :CLEANUP_IMAGES

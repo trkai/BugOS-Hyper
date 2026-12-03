@@ -440,6 +440,11 @@ try {
                 Fail ($_.Exception.Message) 5
             }
             if (-not $res.ok) { Fail "API khong xac nhan luot flash" 5 }
+            # Ghi lai so luot sau khi tru, giong flash-authorize, de installer
+            # hien duoc con so dung thay vi con so truoc khi tru.
+            if ($StatusFile) {
+                [System.IO.File]::WriteAllText($StatusFile, "remaining=" + $res.remaining_flashes + "`n", (New-Object System.Text.UTF8Encoding($false)))
+            }
             if ($res.already) {
                 Write-Output ("[OK] luot nay da tru truoc do, con " + $res.remaining_flashes)
             } else {
