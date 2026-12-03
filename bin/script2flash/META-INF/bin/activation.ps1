@@ -30,7 +30,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0, Mandatory = $true)]
-    [ValidateSet('flash-authorize', 'image-key', 'flash-consume', 'decrypt-tree', 'verify-ticket')]
+    [ValidateSet('flash-authorize', 'image-key', 'flash-consume', 'decrypt-tree')]
     [string]$Action,
 
     [string]$Api,
@@ -365,15 +365,6 @@ function Fail([string]$Message, [int]$Code) {
 
 try {
     switch ($Action) {
-
-        'verify-ticket' {
-            if (-not $Ticket -or -not $Serial -or -not $Pubkey) { Fail "Thieu -Ticket/-Serial/-Pubkey" 2 }
-            $tok = (Get-Content -LiteralPath $Ticket -Raw).Trim()
-            $p = Test-TicketSignature -Token $tok -SerialWanted $Serial -PubkeyB64 $Pubkey
-            if (-not $p) { Fail "Ticket khong hop le" 6 }
-            Write-Output ("[OK] ticket ok serial=" + $p.serial + " typ=" + $p.typ)
-            exit 0
-        }
 
         'flash-authorize' {
             if (-not $Api -or -not $Serial -or -not $BuildId -or -not $Pubkey) {

@@ -12,7 +12,6 @@ set "DEVICE_FILE=META-INF\Data\DeviceCode"
 set "ACT_REQ=META-INF\Data\ActivationRequired"
 set "ACT_URL_FILE=META-INF\Data\ActivationURL"
 set "ACT_KEY_FILE=META-INF\Data\ActivationKey"
-set "ACT_CLIENT=META-INF\bin\activation-client.exe"
 rem Windows dung PowerShell thay cho .exe: Smart App Control (WDAC) chan binary
 rem Go chua ky ("blocked by your organization's Device Guard policy").
 rem activation.ps1 chi dung Invoke-RestMethod + WinRT crypto (deu la code Microsoft).
