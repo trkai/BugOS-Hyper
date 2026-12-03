@@ -156,23 +156,25 @@ if echo "$device_code" | grep -qi 'global'; then
     exit 1
 fi
 
-# Hỗ trợ HyperOS 3 (OS3 / Android 16) và HyperOS 4 (OS4 / Android 17).
-# OS1/OS2 và MIUI (V13/V14) đã bị xoá cùng toàn bộ mod/modfile của chúng —
-# nhận nhầm một ROM cũ sẽ dựng ROM thiếu patch mà không báo lỗi, nên ở đây phải
-# DỪNG và nói rõ.
+# Hỗ trợ đủ thang phiên bản: MIUI 13 (V13/A12), MIUI 14 (V14/A13),
+# OS1 (A14), OS2 (A15), OS3 (A16), OS4 (A17).
+# Patcher + payload port từ nothingsvn_xiaomi-toolbuild; mỗi phiên bản có
+# targets/android<VER>.env riêng để target_check.sh chặn nếu thiếu bộ patch.
 if echo "$base_rom_code" | grep -q "OS4"; then
     ROM_OS="OS4"
 elif echo "$base_rom_code" | grep -q "OS3"; then
     ROM_OS="OS3"
-elif echo "$base_rom_code" | grep -qE "(OS1|OS2|V13|V14)"; then
-    echo "ROM này là '$(echo "$base_rom_code" | grep -oE '(OS[0-9]+|V1[34])' | head -n1)' - repo chỉ hỗ trợ OS3/OS4."
-    echo "Unsupport ROM Exiting..."
-    exit 1
-elif echo "$base_rom_code" | grep -qE "OS[0-9]+"; then
-    echo "ROM '$(echo "$base_rom_code" | grep -oE 'OS[0-9]+' | head -n1)' chưa có target - chỉ hỗ trợ OS3/OS4."
-    echo "Unsupport ROM Exiting..."
-    exit 1
+elif echo "$base_rom_code" | grep -q "OS2"; then
+    ROM_OS="OS2"
+elif echo "$base_rom_code" | grep -q "OS1"; then
+    ROM_OS="OS1"
+elif echo "$base_rom_code" | grep -qE "V1[34]"; then
+    # MIUI 13 và MIUI 14 dùng chung ROM_OS="MIUI"; hai thư mục mod
+    # (MIUI13/MIUI14) tự phân biệt nhau bằng androidver.
+    ROM_OS="MIUI"
 else
+    echo "ROM '$(echo "$base_rom_code" | grep -oE '(OS[0-9]+|V1[34])' | head -n1)' không thuộc thang hỗ trợ."
+    echo "Hỗ trợ: V13/V14 (MIUI13-14), OS1, OS2, OS3, OS4."
     echo "Unsupport ROM Exiting..."
     exit 1
 fi

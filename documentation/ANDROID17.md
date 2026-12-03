@@ -1,4 +1,4 @@
-# Target Android: OS3 (A16) và OS4 (A17)
+# Target Android: từ MIUI 13 đến OS4
 
 Tài liệu này mô tả cách BugOS áp mod theo phiên bản Android. Cấu trúc
 `bin/modfile/OS<n>` + `bin/package/...` được giữ nguyên; việc tách thực hiện bằng
@@ -6,22 +6,23 @@ Tài liệu này mô tả cách BugOS áp mod theo phiên bản Android. Cấu t
 
 ## Trạng thái hiện tại
 
-Repo build được **OS3 trên Android 16** và **OS4 trên Android 17**. Các nhánh
-cũ hơn đã bị xoá:
+| Phiên bản | Android | SDK | Patcher | Mod dir |
+|---|---|---|---|---|
+| MIUI 13 | 12 / 12L | 31, 32 | `A13/Penguin13.sh` | `bin/modfile/MIUI13` |
+| MIUI 14 | 13 | 33 | `A13/Penguin13.sh` | `bin/modfile/MIUI14` |
+| OS1 | 14 | 34 | `A14/Penguin14.sh` | `bin/modfile/OS1` |
+| OS2 | 15 | 35 | `A15/Penguin15.sh` | `bin/modfile/OS2` |
+| OS3 | 16 | 36 | `A16/Penguin16.sh` | `bin/modfile/OS3` |
+| OS4 | 17 | 37 | `jar_patcher_a17.sh` | `bin/modfile/OS4` |
 
-| Đã xoá | Ghi chú |
-|---|---|
-| `bin/modfile/OS1`, `OS2` | chỉ còn dispatcher, không có mod nào |
-| `targets/android15.env` | không còn target tương ứng |
-| `COREPATCH/jar_patcher_a13..a15.sh` | chỉ giữ `a16` và `a17` |
+`bin/ddevice/targets/android<VER>.env` là cổng chặn cho từng phiên bản: sai SDK,
+sai nhánh HyperOS, hoặc thiếu patcher thì build dừng ngay sau khi bung ROM.
 
-OS3 hiện **không kèm modfile nào** — `bin/modfile/OS3/` chỉ có `insmod.sh` và
-`dispatch_mods` tự bỏ qua khi thư mục rỗng, giống OS4. Bộ payload OS3 cũ
-(appvault/gallery/launcher/security/thememanager) đã bị gỡ; lấy lại được từ
-commit `c52e0ce` nếu cần.
+**Patcher A13–A16 và payload mod port từ `nothingsvn_xiaomi-toolbuild`.**
+Nhánh A17 là riêng của repo này.
 
-`jar_patcher_a16.sh` được dựng lại từ bản A17 (chỉ đổi `API_LEVEL` 37 → 36) và
-**chưa kiểm chứng trên ROM A16 thật**.
+`bin/modfile/OS3/` hiện chỉ có `insmod.sh` — chưa có payload mod. Bộ payload
+MIUI13→OS3 (1.9 GB) chưa được đưa vào repo; lấy từ repo gốc nếu cần.
 | `gmsservices/maps/A13..A15/` | chỉ giữ `A17` |
 | `UpdateFile/China_GoogleCTS4A13` | chỉ chạy khi `androidVER == 13` |
 | `MultiLang/updatesource/` | trùng 62/62 file với `updatesource_os4/` |

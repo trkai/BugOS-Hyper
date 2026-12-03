@@ -113,11 +113,20 @@ fi
 # shellcheck disable=SC1090
 source "$TARGET_ENV"
 
-if [ -n "$TARGET_SDK" ] && [ -n "$SDK_LEVEL" ] && [ "$TARGET_SDK" != "$SDK_LEVEL" ]; then
-    error "SDK thực tế ($SDK_LEVEL) khác cấu hình target ($TARGET_SDK)."
-    error "Bộ patch (smali anchor) được viết cho SDK $TARGET_SDK; chạy trên SDK khác"
-    error "sẽ trượt anchor hoặc tạo ROM không boot. Dừng."
-    exit 1
+# TARGET_SDK có thể là MỘT giá trị hoặc danh sách cách nhau bằng dấu cách.
+# Cần danh sách vì cùng một nhánh HyperOS có thể chạy trên nhiều SDK: Android 12
+# là 31 còn 12L là 32, và MIUI13 nằm ở cả hai.
+if [ -n "$TARGET_SDK" ] && [ -n "$SDK_LEVEL" ]; then
+    sdk_ok=0
+    for _s in $TARGET_SDK; do
+        [ "$_s" = "$SDK_LEVEL" ] && sdk_ok=1
+    done
+    if [ "$sdk_ok" -eq 0 ]; then
+        error "SDK thực tế ($SDK_LEVEL) không nằm trong target cho phép ($TARGET_SDK)."
+        error "Bộ patch (smali anchor) được viết cho SDK $TARGET_SDK; chạy trên SDK khác"
+        error "sẽ trượt anchor hoặc tạo ROM không boot. Dừng."
+        exit 1
+    fi
 fi
 
 # TARGET_HYPEROS phải được kiểm tra thật, không chỉ khai báo trong .env.

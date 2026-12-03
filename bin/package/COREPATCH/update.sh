@@ -3,8 +3,14 @@
 # ---------------------------------------------------------------------------
 # COREPATCH dispatcher - bypass verify chữ ký APK trong framework.jar.
 #
-# Repo chỉ build OS4 trên Android 17. Các patcher A13/A14/A15/A16 đã bị xoá
-# cùng branch tương ứng; jar_patcher_a17.sh là bản duy nhất còn lại.
+# Mỗi phiên bản Android có bộ patcher riêng. A13-A16 port từ
+# nothingsvn_xiaomi-toolbuild; A17 là nhánh riêng của repo này.
+#
+#   12/13 -> A13/Penguin13.sh   (MIUI 13 / MIUI 14; "A13 or lower")
+#   14    -> A14/Penguin14.sh   (OS1)
+#   15    -> A15/Penguin15.sh   (OS2)
+#   16    -> A16/Penguin16.sh   (OS3)
+#   17    -> jar_patcher_a17.sh (OS4)
 #
 # KHÔNG thêm nhánh "khác thì bỏ qua": thiếu bypass chữ ký thì mọi APK đã mod
 # (kể cả bộ de-China ở PRECHINAFIX) bị PackageManager từ chối nạp với lý do sai
@@ -14,14 +20,30 @@ work_dir=$(pwd)
 source "$work_dir/functions.sh"
 AndroidVER=$(cat $work_dir/bin/ddevice/androidver.txt 2>/dev/null | tr -d '\r\n ')
 
-if [[ "${AndroidVER%%.*}" == "17" ]]; then
-    # A17 dùng patcher riêng: API 37, fail-fast (xem jar_patcher_a17.sh)
-    bash $work_dir/bin/package/COREPATCH/jar_patcher_a17.sh
-elif [[ "${AndroidVER%%.*}" == "16" ]]; then
-    # A16 (OS3) dùng patcher API 36, dựng lại từ bản A17
-    bash $work_dir/bin/package/COREPATCH/jar_patcher_a16.sh
-else
-    error "COREPATCH: repo chỉ hỗ trợ Android 16 (OS3) và 17 (OS4), ROM này là '$AndroidVER' - DỪNG"
-    error "Patcher A13-A15 đã bị xoá. Cần build OS3/A16 hoặc OS4/A17."
-    exit 1
-fi
+case "${AndroidVER%%.*}" in
+    17)
+        # A17: patcher riêng của repo, API 37, fail-fast
+        bash $work_dir/bin/package/COREPATCH/jar_patcher_a17.sh
+        ;;
+    16)
+        # A16 (OS3): patcher gốc, cùng họ với A17
+        bash $work_dir/bin/package/COREPATCH/A16/Penguin16.sh
+        ;;
+    15)
+        # A15 (OS2)
+        bash $work_dir/bin/package/COREPATCH/A15/Penguin15.sh
+        ;;
+    14)
+        # A14 (OS1)
+        bash $work_dir/bin/package/COREPATCH/A14/Penguin14.sh
+        ;;
+    13|12)
+        # A13 và A12 (MIUI 14 / MIUI 13) - Penguin13 xử lý "A13 or lower"
+        bash $work_dir/bin/package/COREPATCH/A13/Penguin13.sh
+        ;;
+    *)
+        error "COREPATCH: không có patcher cho Android '$AndroidVER' - DỪNG"
+        error "Hỗ trợ: 12/13 (MIUI13-14), 14 (OS1), 15 (OS2), 16 (OS3), 17 (OS4)."
+        exit 1
+        ;;
+esac

@@ -332,14 +332,16 @@ step "Debloat"
 # debloat.sh tự in dòng tổng kết ("xoá N thư mục ..."), không cần "Done" ở đây.
 bash $work_dir/bin/ddevice/DEBLOAT/debloat.sh
 
-# Mỗi OS có dispatcher riêng trong bin/modfile/<OS>/. Thư mục có thể RỖNG -
-# dispatch_mods tự bỏ qua khi không có mod. OS1/OS2 đã bị xoá hoàn toàn nên
-# không còn dispatcher nào cho chúng.
+# Mỗi OS có dispatcher riêng trong bin/modfile/<OS>/. Gọi TẤT CẢ rồi để từng
+# script tự chặn: cần vậy vì MIUI13 và MIUI14 dùng chung ROM_OS="MIUI", chúng
+# phân biệt nhau bằng androidver chứ không bằng tên thư mục. Thư mục rỗng thì
+# dispatch_mods tự bỏ qua.
 rom_os_dir=$(cat "$work_dir/bin/ddevice/rom_os.txt" 2>/dev/null | tr -d '\r\n ')
 step "Mod theo máy (${rom_os_dir:-?} / Universal)"
-if [ -f "$work_dir/bin/modfile/$rom_os_dir/insmod.sh" ]; then
-    bash "$work_dir/bin/modfile/$rom_os_dir/insmod.sh"
-fi
+for _osdir in "$work_dir"/bin/modfile/*/; do
+    [ -f "${_osdir}insmod.sh" ] || continue
+    bash "${_osdir}insmod.sh"
+done
 bash $work_dir/bin/modfile/Universal/insfile.sh
 
 # ==================== THỨ TỰ BẮT BUỘC - ĐỌC TRƯỚC KHI ĐỔI ====================

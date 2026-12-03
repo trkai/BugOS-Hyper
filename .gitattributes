@@ -5,6 +5,14 @@
 *.sh text eol=lf
 *.py text eol=lf
 
+# targets/*.env được `source` bằng bash: CRLF để lại \r trong giá trị
+# (TARGET_SDK="36\r") làm so sánh SDK trượt. android17.env từng bị đúng lỗi này.
+bin/ddevice/targets/*.env text eol=lf
+
+# smali trong COREPATCH/A15/INVOKE được chèn nguyên văn vào dex; \r sẽ lọt vào
+# chuỗi lệnh và làm smali assembler báo lỗi.
+*.smali text eol=lf
+
 # Batch files MUST be CRLF: cmd.exe mis-parses LF-only .bat (cắt dòng loạn,
 # báo "'META-INF\Data\ActivationKey\"' is not recognized"). CI checkout trên
 # Linux trả LF nên phải ép lại ở đây VÀ ở uploadROM.sh.
