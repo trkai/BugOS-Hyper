@@ -1003,16 +1003,25 @@ PY
     return 0
 }
 
-idx=0
-found=0
-while IFS= read -r apk; do
-    [ -f "$apk" ] || continue
-    found=$((found + 1))
-    idx=$((idx + 1))
-    patch_settings_apk "$apk" "$idx"
-done < <(find "$MAIN_FOLDER" -type f -name "Settings.apk" 2>/dev/null)
+# Phần APK dựng cho OS4: bộ asset OxygenOS + anchor smali chỉ khớp Settings của
+# HyperOS 4. Trên MIUI14/OS1/OS2/OS3 rebuild gãy giữa đường, nên bỏ phần APK và
+# GIỮ phần build.prop phía trên - dòng "Phiên bản OS" đọc ro.bugos.osversioncode
+# do chính file này ghi, nên vẫn có dữ liệu dù không vá được APK.
+ROM_OS_NOW=$(cat "$WORK_DIR/bin/ddevice/rom_os.txt" 2>/dev/null | tr -d '\r\n ')
+if [ "$ROM_OS_NOW" != "OS4" ]; then
+    mods "Settings: bỏ qua phần APK - chỉ áp cho OS4 (ROM này: ${ROM_OS_NOW:-?})"
+else
+    idx=0
+    found=0
+    while IFS= read -r apk; do
+        [ -f "$apk" ] || continue
+        found=$((found + 1))
+        idx=$((idx + 1))
+        patch_settings_apk "$apk" "$idx"
+    done < <(find "$MAIN_FOLDER" -type f -name "Settings.apk" 2>/dev/null)
 
-[ "$found" -eq 0 ] && warn "Không tìm thấy Settings.apk trong images"
+    [ "$found" -eq 0 ] && warn "Không tìm thấy Settings.apk trong images"
+fi
 
 rm -rf "$WORK_ROOT"
 mods "BugOS ROM Information Integration Done!"

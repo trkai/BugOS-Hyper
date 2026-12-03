@@ -165,36 +165,60 @@ find_first() { find "$MAIN_FOLDER" -type f -name "$1" 2>/dev/null | head -n1; }
 
 # ==================== APK ====================
 T=$(find_first "ExternalStorageProvider.apk")
-[ -n "$T" ] && apply_target "$T" ExternalStorageProvider classes.dex \
-             || warn_msg "ROM không có ExternalStorageProvider.apk"
+if [ -z "$T" ]; then
+    warn_msg "ROM không có ExternalStorageProvider.apk - bỏ qua"
+elif ! apply_target "$T" ExternalStorageProvider classes.dex; then
+    warn_msg "ExternalStorageProvider.apk: patch không khớp phiên bản - giữ nguyên file gốc"
+fi
 
 T=$(find_first "PowerKeeper.apk")
-[ -n "$T" ] && apply_target "$T" PowerKeeper classes.dex \
-             || warn_msg "ROM không có PowerKeeper.apk"
+if [ -z "$T" ]; then
+    warn_msg "ROM không có PowerKeeper.apk - bỏ qua"
+elif ! apply_target "$T" PowerKeeper classes.dex; then
+    warn_msg "PowerKeeper.apk: patch không khớp phiên bản - giữ nguyên file gốc"
+fi
 
 T=$(find_first "MIUIThemeManager.apk")
-[ -n "$T" ] && apply_target "$T" MIUIThemeManager classes2.dex classes3.dex \
-             || warn_msg "ROM không có MIUIThemeManager.apk"
+if [ -z "$T" ]; then
+    warn_msg "ROM không có MIUIThemeManager.apk - bỏ qua"
+elif ! apply_target "$T" MIUIThemeManager classes2.dex classes3.dex; then
+    warn_msg "MIUIThemeManager.apk: patch không khớp phiên bản - giữ nguyên file gốc"
+fi
 
 T=$(find_first "MIUISecurityCenter.apk")
-[ -n "$T" ] && apply_target "$T" MIUISecurityCenter classes3.dex \
-             || warn_msg "ROM không có MIUISecurityCenter.apk"
+if [ -z "$T" ]; then
+    warn_msg "ROM không có MIUISecurityCenter.apk - bỏ qua"
+elif ! apply_target "$T" MIUISecurityCenter classes3.dex; then
+    warn_msg "MIUISecurityCenter.apk: patch không khớp phiên bản - giữ nguyên file gốc"
+fi
 
 T=$(find_first "Provision.apk")
-[ -n "$T" ] && apply_target "$T" Provision classes.dex \
-             || warn_msg "ROM không có Provision.apk"
+if [ -z "$T" ]; then
+    warn_msg "ROM không có Provision.apk - bỏ qua"
+elif ! apply_target "$T" Provision classes.dex; then
+    warn_msg "Provision.apk: patch không khớp phiên bản - giữ nguyên file gốc"
+fi
 
 # ==================== JAR ====================
 T=$(find_first "miui-framework.jar")
-[ -n "$T" ] && apply_target "$T" miui-framework classes.dex \
-             || warn_msg "ROM không có miui-framework.jar"
+if [ -z "$T" ]; then
+    warn_msg "ROM không có miui-framework.jar - bỏ qua"
+elif ! apply_target "$T" miui-framework classes.dex; then
+    warn_msg "miui-framework.jar: patch không khớp phiên bản - giữ nguyên file gốc"
+fi
 
 T=$(find_first "miui-services.jar")
-[ -n "$T" ] && apply_target "$T" miui-services classes.dex \
-             || warn_msg "ROM không có miui-services.jar"
+if [ -z "$T" ]; then
+    warn_msg "ROM không có miui-services.jar - bỏ qua"
+elif ! apply_target "$T" miui-services classes.dex; then
+    warn_msg "miui-services.jar: patch không khớp phiên bản - giữ nguyên file gốc"
+fi
 
 T=$(find_first "services.jar")
-[ -n "$T" ] && apply_target "$T" services classes2.dex classes4.dex \
-             || warn_msg "ROM không có services.jar"
+if [ -z "$T" ]; then
+    warn_msg "ROM không có services.jar - bỏ qua"
+elif ! apply_target "$T" services classes2.dex classes4.dex; then
+    warn_msg "services.jar: patch không khớp phiên bản - giữ nguyên file gốc"
+fi
 
 log_msg "FEATURE_UNLOCK: xong (nhắc: 6 APK đã sai chữ ký, COREPATCH phải chạy sau)"

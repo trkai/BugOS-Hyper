@@ -21,6 +21,9 @@
 work_dir=$(pwd)
 source "$work_dir/functions.sh"
 
+# Mod này chỉ đúng với HyperOS 4 (asset + anchor dựng cho OS4).
+require_os OS4
+
 MAIN="$work_dir/build/baserom/images"
 MOD="$work_dir/bin/modfile/UpdateFile/Settings_ZMyDeviceLayout"
 APKEDITOR_JAR="$work_dir/bin/apktool/apke.jar"

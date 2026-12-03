@@ -242,6 +242,25 @@ mvdir() {
 }
 
 # ---------------------------------------------------------------------------
+# require_os <OS...>
+#
+# Thoát script hiện tại (mã 0) nếu rom_os.txt không nằm trong danh sách.
+# Dùng cho mod chỉ đúng với một nhóm phiên bản: bản khác bỏ qua SẠCH SẼ thay vì
+# chạy rồi hỏng giữa đường, và log ghi rõ lý do thay vì im lặng.
+#
+# Gọi sau khi đã `source functions.sh`, ví dụ:  require_os OS3 OS4
+# ---------------------------------------------------------------------------
+require_os() {
+    local _cur _want
+    _cur=$(cat "$(pwd)/bin/ddevice/rom_os.txt" 2>/dev/null | tr -d '\r\n ')
+    for _want in "$@"; do
+        [ "$_cur" = "$_want" ] && return 0
+    done
+    mods "$(basename "$(dirname "$0")"): bỏ qua - chỉ áp cho $* (ROM này: ${_cur:-không rõ})"
+    exit 0
+}
+
+# ---------------------------------------------------------------------------
 # dispatch_mods <dir> <tên-dispatcher> <nhãn-log>
 #
 # Chạy mọi mod (*.sh) trong <dir> theo thứ tự TẤT ĐỊNH, bỏ qua chính dispatcher.
