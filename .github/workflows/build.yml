@@ -125,14 +125,20 @@ jobs:
               exit 1
             }
           fi
+          # rclone mặc định đọc/ghi config trong $HOME. Run trước đã chết đúng
+          # chỗ này:
+          #   /home/runner/.config/rclone/rclone.conf: Permission denied
+          # vì setup.sh chạy bằng sudo đã tạo ~/.config/rclone thuộc root, còn
+          # bước này chạy bằng user runner. Dọn phần thừa kế đó (nếu có) rồi chỉ
+          # dùng file riêng trong $RUNNER_TEMP.
+          sudo rm -rf "$HOME/.config/rclone" 2>/dev/null || true
           rclone version | head -n 1
 
-          # KHÔNG ghi vào $HOME: setup.sh chạy bằng sudo nên có thể đã tạo
-          # ~/.config/rclone thuộc root, và bước này chạy bằng user runner ->
-          # "Permission denied" (đã gặp thật). Dùng file riêng trong
-          # $RUNNER_TEMP rồi truyền --config, không đụng $HOME nữa.
           RCLONE_CFG="$RUNNER_TEMP/rclone.conf"
           printf '%s\n' "$RCLONE_CONF" > "$RCLONE_CFG"
+          # Đặt qua biến môi trường để MỌI lệnh rclone trong step này - kể cả lệnh
+          # thêm sau này - dùng đúng file, không chỉ lệnh có --config.
+          export RCLONE_CONFIG="$RCLONE_CFG"
 
           echo "Upload lên Google Drive: $DEST"
           # Google thường trả 429 "automated queries" khi upload lớn/chạy song song.
