@@ -156,17 +156,20 @@ if echo "$device_code" | grep -qi 'global'; then
     exit 1
 fi
 
-# Chỉ hỗ trợ HyperOS 4. Các nhánh OS1/OS2/OS3 và MIUI (V13/V14) đã bị xoá cùng
-# toàn bộ mod/modfile của chúng — nhận nhầm một ROM cũ sẽ dựng ROM thiếu patch mà
-# không báo lỗi, nên ở đây phải DỪNG và nói rõ.
+# Hỗ trợ HyperOS 3 (OS3 / Android 16) và HyperOS 4 (OS4 / Android 17).
+# OS1/OS2 và MIUI (V13/V14) đã bị xoá cùng toàn bộ mod/modfile của chúng —
+# nhận nhầm một ROM cũ sẽ dựng ROM thiếu patch mà không báo lỗi, nên ở đây phải
+# DỪNG và nói rõ.
 if echo "$base_rom_code" | grep -q "OS4"; then
     ROM_OS="OS4"
-elif echo "$base_rom_code" | grep -qE "(OS1|OS2|OS3|V13|V14)"; then
-    echo "ROM này là '$(echo "$base_rom_code" | grep -oE '(OS[0-9]+|V1[34])' | head -n1)' - repo chỉ hỗ trợ OS4."
+elif echo "$base_rom_code" | grep -q "OS3"; then
+    ROM_OS="OS3"
+elif echo "$base_rom_code" | grep -qE "(OS1|OS2|V13|V14)"; then
+    echo "ROM này là '$(echo "$base_rom_code" | grep -oE '(OS[0-9]+|V1[34])' | head -n1)' - repo chỉ hỗ trợ OS3/OS4."
     echo "Unsupport ROM Exiting..."
     exit 1
 elif echo "$base_rom_code" | grep -qE "OS[0-9]+"; then
-    echo "ROM '$(echo "$base_rom_code" | grep -oE 'OS[0-9]+' | head -n1)' chưa có target - chỉ hỗ trợ OS4."
+    echo "ROM '$(echo "$base_rom_code" | grep -oE 'OS[0-9]+' | head -n1)' chưa có target - chỉ hỗ trợ OS3/OS4."
     echo "Unsupport ROM Exiting..."
     exit 1
 else

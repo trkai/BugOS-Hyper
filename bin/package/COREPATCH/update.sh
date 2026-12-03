@@ -17,8 +17,11 @@ AndroidVER=$(cat $work_dir/bin/ddevice/androidver.txt 2>/dev/null | tr -d '\r\n 
 if [[ "${AndroidVER%%.*}" == "17" ]]; then
     # A17 dùng patcher riêng: API 37, fail-fast (xem jar_patcher_a17.sh)
     bash $work_dir/bin/package/COREPATCH/jar_patcher_a17.sh
+elif [[ "${AndroidVER%%.*}" == "16" ]]; then
+    # A16 (OS3) dùng patcher API 36, dựng lại từ bản A17
+    bash $work_dir/bin/package/COREPATCH/jar_patcher_a16.sh
 else
-    error "COREPATCH: repo chỉ hỗ trợ Android 17, ROM này là '$AndroidVER' - DỪNG"
-    error "Patcher A13-A16 đã bị xoá. Cần build OS4/A17."
+    error "COREPATCH: repo chỉ hỗ trợ Android 16 (OS3) và 17 (OS4), ROM này là '$AndroidVER' - DỪNG"
+    error "Patcher A13-A15 đã bị xoá. Cần build OS3/A16 hoặc OS4/A17."
     exit 1
 fi

@@ -1,4 +1,4 @@
-# Target Android: chỉ còn OS4 / Android 17
+# Target Android: OS3 (A16) và OS4 (A17)
 
 Tài liệu này mô tả cách BugOS áp mod theo phiên bản Android. Cấu trúc
 `bin/modfile/OS<n>` + `bin/package/...` được giữ nguyên; việc tách thực hiện bằng
@@ -6,14 +6,22 @@ Tài liệu này mô tả cách BugOS áp mod theo phiên bản Android. Cấu t
 
 ## Trạng thái hiện tại
 
-Repo **chỉ build OS4 trên Android 17**. Mọi nhánh khác đã bị xoá:
+Repo build được **OS3 trên Android 16** và **OS4 trên Android 17**. Các nhánh
+cũ hơn đã bị xoá:
 
 | Đã xoá | Ghi chú |
 |---|---|
 | `bin/modfile/OS1`, `OS2` | chỉ còn dispatcher, không có mod nào |
-| `bin/modfile/OS3` | cùng LauncherMod v7.5F và các mod OS3 |
-| `targets/android15.env`, `android16.env` | không còn target tương ứng |
-| `COREPATCH/jar_patcher_a13..a16.sh` | chỉ giữ `a17` |
+| `targets/android15.env` | không còn target tương ứng |
+| `COREPATCH/jar_patcher_a13..a15.sh` | chỉ giữ `a16` và `a17` |
+
+OS3 hiện **không kèm modfile nào** — `bin/modfile/OS3/` chỉ có `insmod.sh` và
+`dispatch_mods` tự bỏ qua khi thư mục rỗng, giống OS4. Bộ payload OS3 cũ
+(appvault/gallery/launcher/security/thememanager) đã bị gỡ; lấy lại được từ
+commit `c52e0ce` nếu cần.
+
+`jar_patcher_a16.sh` được dựng lại từ bản A17 (chỉ đổi `API_LEVEL` 37 → 36) và
+**chưa kiểm chứng trên ROM A16 thật**.
 | `gmsservices/maps/A13..A15/` | chỉ giữ `A17` |
 | `UpdateFile/China_GoogleCTS4A13` | chỉ chạy khi `androidVER == 13` |
 | `MultiLang/updatesource/` | trùng 62/62 file với `updatesource_os4/` |
