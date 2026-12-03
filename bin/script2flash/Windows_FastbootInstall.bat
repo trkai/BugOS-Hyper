@@ -13,6 +13,11 @@ set "ACT_REQ=META-INF\Data\ActivationRequired"
 set "ACT_URL_FILE=META-INF\Data\ActivationURL"
 set "ACT_KEY_FILE=META-INF\Data\ActivationKey"
 set "ACT_CLIENT=META-INF\bin\activation-client.exe"
+rem Windows dung PowerShell thay cho .exe: Smart App Control (WDAC) chan binary
+rem Go chua ky ("blocked by your organization's Device Guard policy").
+rem activation.ps1 chi dung Invoke-RestMethod + WinRT crypto (deu la code Microsoft).
+set "ACT_PS=META-INF\bin\activation.ps1"
+set "PSCMD=powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File"
 set "ACT_TICKET=%TEMP%\bugos-flash.ticket"
 set "ACT_IMG_KEY=%TEMP%\bugos-image.key"
 set "BAR==========================================================================================="
@@ -99,9 +104,9 @@ echo   [OK] Chế độ   : !CHOICE!
 set "ACT_ON=0"
 if exist "%ACT_REQ%" for /f "usebackq delims=" %%a in ("%ACT_REQ%") do set "ACT_ON=%%a"
 if "!ACT_ON!"=="1" (
-    if not exist "%ACT_CLIENT%" (
+    if not exist "%ACT_PS%" (
         color 0E
-        echo   [X] Thiếu activation-client.exe trong package.
+        echo   [X] Thiếu activation.ps1 trong package.
         pause
         exit /b 1
     )
@@ -142,7 +147,7 @@ if "!ACT_ON!"=="1" (
     echo(!BAR!
     echo   Serial: !SERIAL!
     echo   Đang xin lượt flash từ server...
-    "!ACT_CLIENT!" flash-authorize --api "!ACT_URL!" --serial "!SERIAL!" --build-id "!BUILD_ID!" --installer "windows" --ticket "!ACT_TICKET!" --pubkey "!ACT_KEY!"
+    !PSCMD! "!ACT_PS!" flash-authorize -Api "!ACT_URL!" -Serial "!SERIAL!" -BuildId "!BUILD_ID!" -Installer windows -Ticket "!ACT_TICKET!" -Pubkey "!ACT_KEY!"
     if errorlevel 1 (
         color 0E
         echo   [X] Serial chưa được đăng ký hoặc đã hết lượt flash.
@@ -170,14 +175,14 @@ if "!IMG_ENC!"=="1" (
         exit /b 1
     )
     echo   Đang lấy khóa giải mã image...
-    "!ACT_CLIENT!" image-key --api "!ACT_URL!" --serial "!SERIAL!" --build-id "!BUILD_ID!" --ticket "!ACT_TICKET!" --pubkey "!ACT_KEY!" --out "!ACT_IMG_KEY!"
+    !PSCMD! "!ACT_PS!" image-key -Api "!ACT_URL!" -Serial "!SERIAL!" -BuildId "!BUILD_ID!" -Ticket "!ACT_TICKET!" -Pubkey "!ACT_KEY!" -Out "!ACT_IMG_KEY!"
     if errorlevel 1 (
         color 0E
         echo   [X] Không lấy được image key.
         pause
         exit /b 1
     )
-    "!ACT_CLIENT!" decrypt-tree --root . --key-file "!ACT_IMG_KEY!" --build-id "!BUILD_ID!" --keep-encrypted
+    !PSCMD! "!ACT_PS!" decrypt-tree -Root . -KeyFile "!ACT_IMG_KEY!" -BuildId "!BUILD_ID!" -KeepEncrypted
     if errorlevel 1 (
         call :CLEANUP_IMAGES
         color 0E
@@ -285,7 +290,7 @@ if "!FLASH_MODE!"=="AB" (
 
 if "!ACT_ON!"=="1" (
     echo   Đang xác nhận lượt flash...
-    "!ACT_CLIENT!" flash-consume --api "!ACT_URL!" --serial "!SERIAL!" --ticket "!ACT_TICKET!"
+    !PSCMD! "!ACT_PS!" flash-consume -Api "!ACT_URL!" -Serial "!SERIAL!" -Ticket "!ACT_TICKET!"
     if errorlevel 1 (
         color 0E
         echo   [!] Flash xong nhưng chưa trừ được lượt. Báo admin serial !SERIAL!.
