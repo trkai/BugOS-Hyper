@@ -12,7 +12,7 @@
 # "không secure" -> chụp màn hình / quay màn hình được ở app ngân hàng, DRM...
 #
 # Vì sao không vá thẳng WindowState.isSecureLocked(): đã từng thử và để lại
-# hậu quả (xem inject_windowstate_bypass_stub trong jar_patcher_a17.sh). Vá
+# hậu quả (xem inject_windowstate_bypass_stub trong A17/patch.sh). Vá
 # đúng cái hook mà Xiaomi tự đặt thì ít rủi ro hơn: không thêm lời gọi mới,
 # chỉ đổi giá trị trả về.
 #

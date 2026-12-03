@@ -3,7 +3,7 @@
 # Cổng chặn version: chạy ngay sau khi bung ROM, TRƯỚC mọi bước mod.
 #
 # Mục đích: không bao giờ build ra một ROM "nửa vời" cho phiên bản Android mà
-# mình chưa có đủ bộ patch. Ví dụ Android 17 khi chưa có jar_patcher_a17.sh thì
+# mình chưa có đủ bộ patch. Ví dụ Android 17 khi chưa có A17/patch.sh thì
 # framework.jar sẽ không được bypass verify chữ ký APK -> mọi APK mod bị từ chối
 # nạp -> treo logo. Thà dừng sớm với thông báo rõ ràng.
 #

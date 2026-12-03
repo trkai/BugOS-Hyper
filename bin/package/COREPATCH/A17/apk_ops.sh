@@ -111,7 +111,7 @@ decompile_jar() {
       smali_dir="$output_dir/smali_${dex_name}"
     fi
 
-    # BAKSMALI_OPTS: cờ phụ, vd "--debug-info false" (xem jar_patcher_a17.sh)
+    # BAKSMALI_OPTS: cờ phụ, vd "--debug-info false" (xem A17/patch.sh)
   java -jar "${BAKSMALI_JAR:-$TOOLS_DIR/baksmaliv2.jar}" d $api_flag $BAKSMALI_OPTS "$dex" -o "$smali_dir" || {
       err "baksmali failed to disassemble $(basename "$dex")"
       return 1

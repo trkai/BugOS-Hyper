@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # patcher_a17.sh - Android 17 framework/services patcher
 #
-# Bản port từ jar_patcher_a16.sh. Khác biệt so với A16:
+# Bản port từ A16/patcher_a16.sh. Khác biệt so với A16:
 #   1. API_LEVEL=37
 #   2. giữ smali 2.5.2 (3.0.5 chết khi ghi debug info của dex A17 - xem log)
 #   3. FAIL-FAST: nếu một jar không patch được thì DỪNG, không ghi đè jar gốc
@@ -12,7 +12,7 @@
 work_dir=$(pwd)
 WORK_DIR="$work_dir"
 BACKUP_DIR="$WORK_DIR/backup"
-SCRIPT_DIR="$work_dir/bin/package/COREPATCH"
+SCRIPT_DIR="$work_dir/bin/package/COREPATCH/A17"
 TOOLS_DIR="$work_dir/bin/apktool"
 source "${SCRIPT_DIR}/helper.sh"
 
@@ -1062,7 +1062,7 @@ inject_windowstate_bypass_stub() {
   cat >> "$f" << 'SMALI'
 
 # BugOS: stub phòng hờ cho WindowState.isBypassSecureFlag().
-# Xem bin/package/COREPATCH/jar_patcher_a17.sh
+# Xem A17/patch.sh
 .method public static isBypassSecureFlag()Z
     .registers 1
 
@@ -1118,7 +1118,7 @@ apply_fcm_wake_filter() {
 
   local dir
   dir=$(dirname "$target")
-  if ! cp -f "$work_dir/bin/package/COREPATCH/assets/FcmWakeFilter.smali" \
+  if ! cp -f "$work_dir/bin/package/COREPATCH/A17/assets/FcmWakeFilter.smali" \
              "$dir/FcmWakeFilter.smali"; then
     warn "FcmWakeFilter: không chép được class - bỏ qua"
     return 0

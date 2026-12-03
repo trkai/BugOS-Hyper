@@ -6,7 +6,7 @@
 # khi phần còn lại của build ghi `[19:14:53] WARN ...`, nên log COREPATCH lẫn
 # với log chung thành hai định dạng. Giờ mọi thứ đi qua lib/log.sh.
 #
-# Giữ tên `log` và `err` vì patching.sh / apk_ops.sh / jar_patcher_a17.sh đang
+# Giữ tên `log` và `err` vì patching.sh / apk_ops.sh / A17/patch.sh đang
 # gọi hai tên đó ở hàng chục chỗ.
 # ---------------------------------------------------------------------------
 

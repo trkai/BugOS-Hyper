@@ -8,12 +8,12 @@ Tài liệu này mô tả cách BugOS áp mod theo phiên bản Android. Cấu t
 
 | Phiên bản | Android | SDK | Patcher | Mod dir |
 |---|---|---|---|---|
-| MIUI 13 | 12 / 12L | 31, 32 | `A13/Penguin13.sh` | `bin/modfile/MIUI13` |
-| MIUI 14 | 13 | 33 | `A13/Penguin13.sh` | `bin/modfile/MIUI14` |
-| OS1 | 14 | 34 | `A14/Penguin14.sh` | `bin/modfile/OS1` |
-| OS2 | 15 | 35 | `A15/Penguin15.sh` | `bin/modfile/OS2` |
-| OS3 | 16 | 36 | `A16/Penguin16.sh` | `bin/modfile/OS3` |
-| OS4 | 17 | 37 | `jar_patcher_a17.sh` | `bin/modfile/OS4` |
+| MIUI 13 | 12 / 12L | 31, 32 | `A13/patch.sh` | `bin/modfile/MIUI13` |
+| MIUI 14 | 13 | 33 | `A13/patch.sh` | `bin/modfile/MIUI14` |
+| OS1 | 14 | 34 | `A14/patch.sh` | `bin/modfile/OS1` |
+| OS2 | 15 | 35 | `A15/patch.sh` | `bin/modfile/OS2` |
+| OS3 | 16 | 36 | `A16/patch.sh` | `bin/modfile/OS3` |
+| OS4 | 17 | 37 | `A17/patch.sh` | `bin/modfile/OS4` |
 
 `bin/ddevice/targets/android<VER>.env` là cổng chặn cho từng phiên bản: sai SDK,
 sai nhánh HyperOS, hoặc thiếu patcher thì build dừng ngay sau khi bung ROM.
@@ -92,7 +92,7 @@ cp bin/ddevice/targets/android17.env bin/ddevice/targets/android18.env
 #    sửa TARGET_ANDROID=18, TARGET_SDK=38, TARGET_STATUS=experimental
 
 # 2. Patcher framework (bắt buộc - thiếu là ROM không boot)
-cp bin/package/COREPATCH/jar_patcher_a17.sh bin/package/COREPATCH/jar_patcher_a18.sh
+cp bin/package/COREPATCH/A17/patch.sh bin/package/COREPATCH/jar_patcher_a18.sh
 #    sửa API_LEVEL=38, đổi nhãn log
 
 # 3. Mở khoá router: bin/package/COREPATCH/update.sh
@@ -134,7 +134,7 @@ chúng chỉ bỏ qua (không làm hỏng ROM), nhưng phải đọc log để b
 Điều này càng quan trọng với `PRECHINAFIX`: 5 file nó vá đều **sai chữ ký** sau khi
 sửa. Không có COREPATCH là cả bộ de-China không nạp được.
 
-`jar_patcher_a17.sh` là file bắt buộc trong `REQUIRED_FILES`, và router
+`A17/patch.sh` là file bắt buộc trong `REQUIRED_FILES`, và router
 `COREPATCH/update.sh` exit 1 nếu không phải Android 17.
 
 ---

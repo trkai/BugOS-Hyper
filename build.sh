@@ -323,7 +323,7 @@ bash $work_dir/bin/ddevice/getname.sh "$getvar"
 bash $work_dir/bin/ddevice/fetchINFO.sh
 
 # Cổng chặn version: dừng NGAY nếu Android của ROM chưa có đủ bộ patch.
-# Không có bước này thì một ROM A17 thiếu jar_patcher_a17.sh sẽ build ra
+# Không có bước này thì một ROM A17 thiếu A17/patch.sh sẽ build ra
 # framework.jar không được bypass verify chữ ký -> không boot được.
 step "Kiểm tra target Android"
 bash $work_dir/bin/ddevice/target_check.sh || { error "Dừng: Android target chưa được hỗ trợ đầy đủ"; exit 1; }
