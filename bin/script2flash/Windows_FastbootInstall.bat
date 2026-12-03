@@ -203,29 +203,6 @@ if "!IMG_ENC!"=="1" (
 )
 
 echo(!BAR!
-echo   TIẾN TRÌNH  /  PROGRESS
-set /a TOTAL=0
-for %%F in (*.img.zst) do set /a TOTAL+=1
-for %%F in ("images\*") do if /I not "%%~xF"==".enc" (
-    set "PART=%%~nF"
-    if /I "!PART!"=="cust" (
-        set /a TOTAL+=1
-    ) else if /I "!PART!"=="preloader_raw" (
-        set /a TOTAL+=4
-    ) else if /I "!PART:~0,6!"=="vbmeta" (
-        if "!FLASH_MODE!"=="AB" (set /a TOTAL+=2) else (set /a TOTAL+=1)
-    ) else if "!FLASH_MODE!"=="AB" (
-        set /a TOTAL+=2
-    ) else (
-        set /a TOTAL+=1
-    )
-)
-if exist "super.img" set /a TOTAL+=1
-if /I "!CHOICE!"=="y" set /a TOTAL+=3
-set /a DONE=0
-call :PROGRESS !DONE! !TOTAL!
-
-echo(!BAR!
 echo   GIẢI NÉN IMAGE  /  EXTRACTING
 for %%F in (*.img.zst) do (
     set "NAME=%%~nF"
@@ -233,8 +210,6 @@ for %%F in (*.img.zst) do (
     del /q "!NAME!.img" >nul 2>&1
     echo    - !NAME!
     !ZSTD! -d "%%F" -o "!NAME!.img"
-    set /a DONE+=1
-    call :PROGRESS !DONE! !TOTAL!
 )
 
 echo(!BAR!
@@ -246,25 +221,17 @@ for %%F in ("images\*") do if /I not "%%~xF"==".enc" (
     if /I "!PART!"=="cust" (
         !FASTBOOT! flash !PART! "!URL!" >nul 2>&1
         echo    - cust  [ok]
-        set /a DONE+=1
-        call :PROGRESS !DONE! !TOTAL!
     ) else if /I "!PART!"=="preloader_raw" (
         !FASTBOOT! flash preloader_a "!URL!" >nul 2>&1
         !FASTBOOT! flash preloader_b "!URL!" >nul 2>&1
         !FASTBOOT! flash preloader1 "!URL!" >nul 2>&1
         !FASTBOOT! flash preloader2 "!URL!" >nul 2>&1
         echo    - preloader a/b/1/2  [ok]
-        set /a DONE+=4
-        call :PROGRESS !DONE! !TOTAL!
     ) else if "!FLASH_MODE!"=="AB" (
         !FASTBOOT! flash !PART!_a "!URL!"
         !FASTBOOT! flash !PART!_b "!URL!"
-        set /a DONE+=2
-        call :PROGRESS !DONE! !TOTAL!
     ) else (
         !FASTBOOT! flash !PART! "!URL!"
-        set /a DONE+=1
-        call :PROGRESS !DONE! !TOTAL!
     )
 )
 
@@ -272,8 +239,6 @@ if exist "super.img" (
     echo    - super
     !FASTBOOT! flash super super.img
     del /q "super.img" >nul 2>&1
-    set /a DONE+=1
-    call :PROGRESS !DONE! !TOTAL!
 )
 
 if /I "!CHOICE!"=="y" (
@@ -283,8 +248,6 @@ if /I "!CHOICE!"=="y" (
     !FASTBOOT! erase userdata >nul 2>&1
     !FASTBOOT! erase metadata >nul 2>&1
     echo    - frp / userdata / metadata  [ok]
-    set /a DONE+=3
-    call :PROGRESS !DONE! !TOTAL!
 )
 
 echo(!BAR!
@@ -318,23 +281,4 @@ del /q "images\*.img" >nul 2>&1
 del /q "super.img" >nul 2>&1
 del /q "*.img.zst" >nul 2>&1
 :CLEANUP_DONE
-exit /b 0
-
-:PROGRESS
-setlocal EnableDelayedExpansion
-set "CUR=%~1"
-set "TOT=%~2"
-if %TOT% LEQ 0 set "TOT=1"
-set /a PCT=CUR*100/TOT
-rem Kep o 100%: DONE co the nhinh hon TOTAL (chia nguyen + cac buoc dem
-rem lech nhau) nen truoc day thanh tien trinh chay toi 101%.
-if %PCT% GTR 100 set "PCT=100"
-set /a FILLED=PCT/5
-set "FILL="
-set "EMPTY="
-for /L %%n in (1,1,%FILLED%) do set "FILL=!FILL!#"
-set /a REST=20-%FILLED%
-for /L %%n in (1,1,%REST%) do set "EMPTY=!EMPTY!."
-echo(  [!FILL!!EMPTY!] !PCT!%%
-endlocal
 exit /b 0
