@@ -4,10 +4,11 @@ setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
 
 rem ---------------------------------------------------------------------------
-rem Nhanh "don dep ngam": tien trinh con do chinh file nay khoi tao (xem
-rem :CLEANUP_IMAGES) sau khi da reboot may, de xoa vai GB image ma KHONG bat
-rem nguoi dung ngoi doi. Phai dat TRUOC mode/color/title va truoc moi buoc
-rem kiem tra moi truong, neu khong cua so con se nhay va chay lai ca installer.
+rem Nhanh "don dep ngam" DU PHONG: chi dung khi may khong co Windows PowerShell
+rem (xem :CLEANUP_IMAGES). Binh thuong viec don chay bang powershell voi
+rem -WindowStyle Hidden, khong hien cua so nao.
+rem Phai dat TRUOC mode/color/title va truoc moi buoc kiem tra moi truong, neu
+rem khong cua so con se nhay va chay lai ca installer.
 rem ---------------------------------------------------------------------------
 if /I "%~1"=="__BG_CLEAN__" (
     del /q "images\*.img" >nul 2>&1
@@ -317,5 +318,17 @@ if /I "%~1"=="now" (
     exit /b 0
 )
 echo   File ảnh tạm (vài GB) đang được dọn ở tiến trình nền.
-start "" /min "%~f0" __BG_CLEAN__
+rem An HOAN TOAN - khong con muc nao tren taskbar:
+rem   start  -> cap cho tien trinh con mot console RIENG. Khong dung /b: /b dung
+rem             chung console voi installer, ma installer dong cua so ngay sau
+rem             "pause" -> tien trinh con bi giet giua luc xoa.
+rem   -WindowStyle Hidden -> bao tien trinh con tu an cua so vua duoc cap.
+rem Dung -Path chu KHONG phai -LiteralPath: LiteralPath khong mo rong "*".
+where powershell.exe >nul 2>&1
+if errorlevel 1 (
+    rem Khong co Windows PowerShell: lui ve cua so thu nho, van chay duoc.
+    start "" /min "%~f0" __BG_CLEAN__
+) else (
+    start "" /min powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command "Remove-Item -Path 'images\*.img','super.img','*.img.zst' -Force -ErrorAction SilentlyContinue"
+)
 exit /b 0
