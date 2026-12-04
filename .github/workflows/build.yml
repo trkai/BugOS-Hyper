@@ -65,7 +65,11 @@ jobs:
           sudo chmod 777 -R *
 
       - name: Build ROM...
-        timeout-minutes: 90
+        # 150 phut, khong phai 90: build that te 1-2 gio (tai ROM, bung
+        # partition, SukiSU, PRECHINAFIX 107 class, COREPATCH). Vuot 90 thi
+        # runner kill giua luc dang va - trieu chung giong "build treo" chu
+        # khong bao ro la timeout.
+        timeout-minutes: 150
         env:
           INPUT_URL: ${{ inputs.input_url }}
           IMAGE_MASTER_KEY: ${{ secrets.IMAGE_MASTER_KEY }}
