@@ -9,6 +9,9 @@ __pycache__/
 build/
 out/
 *.zip
+# Ngoại lệ: 2 module root đóng gói sẵn trong ROM (ZygiskStack). Đây là file
+# NGUỒN cần cho build, không phải ROM thành phẩm - thiếu chúng thì mod dừng.
+!bin/modfile/Universal/ZygiskStack/files/*.zip
 
 # Không dùng *.img / *.bin chung: repo có bin/script2flash/cust.img và
 # bin/package/DISABLE_AVB/.../testkey_rsa4096_pub.bin là asset thật, ignore
