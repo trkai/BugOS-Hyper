@@ -60,7 +60,10 @@ def find_smali(root: Path, filename: str) -> Path:
 def replace_once(path: Path, old: str, new: str, label: str) -> None:
     text = read(path)
     if new in text:
-        print(f"[skip] {label}")
+        # "[skip]" cũ đọc lên như "không làm được". Thực ra đây là đã áp rồi -
+        # thường vì Settings_ROMInformation chép sẵn layout kashi đã vá vào APK
+        # trước mod này. Ghi rõ ra để không phải đi tra lại mỗi lần đọc log.
+        print(f"[done] {label} (đã áp trước đó)")
         return
     if old not in text:
         raise SystemExit(f"[X] anchor không khớp: {label} ({path})")
@@ -89,7 +92,7 @@ def patch_layouts(root: Path) -> None:
         raise SystemExit("[X] anchor không khớp: summary trong device_info_item_kashi.xml")
     block = m.group(0)
     if 'android:ellipsize="end"' in block:
-        print("[skip] device name single line")
+        print("[done] device name single line (đã áp trước đó)")
     else:
         new_block = block
         if 'android:maxLines="1"' in new_block:
@@ -204,7 +207,7 @@ def patch_layouts(root: Path) -> None:
         write(version_card, text.replace(old, new, 1))
         print("[ok] OS TextView dưới banner")
     else:
-        print("[skip] OS TextView dưới banner")
+        print("[done] OS TextView dưới banner (đã áp trước đó)")
 
     smali = find_smali(root, "MiuiVersionCard.smali")
     text = read(smali)
@@ -284,7 +287,7 @@ def patch_layouts(root: Path) -> None:
         write(smali, text)
         print("[ok] smali OS version")
     else:
-        print("[skip] smali OS version")
+        print("[done] smali OS version (đã áp trước đó)")
 
 
 def merge_vi(settings: Path, overlay: Path) -> None:

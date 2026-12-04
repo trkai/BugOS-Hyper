@@ -700,12 +700,29 @@ patch_settings_apk() {
         done
 
         if [ "$kashi_n" -gt 0 ]; then
-            python3 - "$out" <<'PYEOF'
+            python3 - "$out" "$work/oos_counts" <<'PYEOF'
 import os
 import re
 import sys
 
 out = sys.argv[1]
+
+# Đếm THẬT số màu/id đã thêm. Dòng log cũ in
+#   $(printf '%s\n' "${want[@]}" | grep -c 'color')
+# nhưng `want` là list của PYTHON, không phải mảng của shell - nên nó luôn rỗng
+# và log luôn ra "0 màu + 0 id" dù có thêm hay không. Đúng loại log nói dối đã
+# gặp ở bản ColorOS trước (viết cứng "2 màu + 3 id" khi thực tế là 1 + 4).
+n_color = 0
+n_id = 0
+n_pub = 0
+
+
+def dump_counts():
+    try:
+        open(sys.argv[2], 'w').write('%d %d %d\n' % (n_color, n_id, n_pub))
+    except (IndexError, OSError):
+        pass
+
 # Bản vá "About phone kiểu OxygenOS": 6 file + 5 id + 1 màu.
 # my_device_info_item_background_color và my_device_update_text KHÔNG thêm -
 # APK gốc đã có.
@@ -745,6 +762,7 @@ for root, _dirs, files in os.walk(out):
         if add:
             s = s.replace("</resources>", add + "</resources>")
             open(p, "w", encoding="utf-8", newline="\n").write(s)
+            n_color += add.count('<color ')
 
 for root, _dirs, files in os.walk(out):
     if "ids.xml" in files and os.path.basename(root) == "values":
@@ -757,6 +775,7 @@ for root, _dirs, files in os.walk(out):
         if add:
             s = s.replace("</resources>", add + "</resources>")
             open(p, "w", encoding="utf-8", newline="\n").write(s)
+            n_id += add.count('<id ')
 
 pubs = []
 for root, _dirs, files in os.walk(out):
@@ -764,6 +783,7 @@ for root, _dirs, files in os.walk(out):
         pubs.append(os.path.join(root, "public.xml"))
 if not pubs:
     print("  [WARN] khong thay public.xml - resource moi se thieu id")
+    dump_counts()
     raise SystemExit(0)
 
 for p in pubs:
@@ -791,11 +811,29 @@ for p in pubs:
         added += 1
     if added:
         open(p, "w", encoding="utf-8", newline="\n").write(s)
+        n_pub += added
+
+dump_counts()
 PYEOF
             # Dem so id/mau tu chinh danh sach 'want' thay vi viet cung: dong
             # log cu ghi "2 màu + 3 id" trong khi thuc te la 1 mau + 4 id, va
             # van goi la "ColorOS" sau khi da chuyen sang bo OxygenOS.
-            mods "Settings: bản vá OxygenOS - $kashi_n file + $(printf '%s\n' "${want[@]}" | grep -c 'color') màu + $(printf '%s\n' "${want[@]}" | grep -c 'id') id (storage_progress_kchi, device_info_wallpaper_blur_bg, device_name_in_banner, about_phone_rom_name_info)"
+            # Đọc số THẬT từ python. Trước đây chỗ này đếm bằng
+            # "${want[@]}" - một biến của python, shell không thấy, nên log
+            # luôn ra "0 màu + 0 id" bất kể đã thêm bao nhiêu.
+            OOS_COLOR=0; OOS_ID=0; OOS_PUB=0
+            if [ -f "$work/oos_counts" ]; then
+                read -r OOS_COLOR OOS_ID OOS_PUB < "$work/oos_counts" || true
+            fi
+            # Ép về số: [ -eq ] sẽ nổ giữa build nếu file có chữ.
+            case "$OOS_COLOR" in ''|*[!0-9]*) OOS_COLOR=0 ;; esac
+            case "$OOS_ID"    in ''|*[!0-9]*) OOS_ID=0 ;; esac
+            case "$OOS_PUB"   in ''|*[!0-9]*) OOS_PUB=0 ;; esac
+            if [ "${OOS_COLOR:-0}" -eq 0 ] && [ "${OOS_ID:-0}" -eq 0 ]; then
+                mods "Settings: bản vá OxygenOS - $kashi_n file (màu + id đã có sẵn trong APK, không phải thêm)"
+            else
+                mods "Settings: bản vá OxygenOS - $kashi_n file + $OOS_COLOR màu + $OOS_ID id (public.xml +$OOS_PUB)"
+            fi
 
             # ---- Chieu cao o card dau (dimen) -----------------------------
             # my_device_settings.xml:
@@ -874,12 +912,20 @@ PYEOF
     pb=$(find "$out" -type f -name 'MiuiMyDeviceSettings$2.smali' 2>/dev/null | head -n 1)
     if [ -n "$pb" ] && [ -f "$pb" ]; then
         if [ -f "$SRC_DIR/hideDeviceParams.ini" ]; then
-            local b_before b_after
+            local b_before b_after rerr rc
             b_before=$(md5sum "$pb" | cut -d' ' -f1)
-            $repS "$SRC_DIR/hideDeviceParams.ini" "$pb" >/dev/null 2>&1
+            # Giữ stderr lại: strRep giờ nói rõ mốc nào không khớp. Nuốt nó đi
+            # thì log chỉ còn "KHONG khop" mà không biết vì sao.
+            rerr=$($repS "$SRC_DIR/hideDeviceParams.ini" "$pb" 2>&1 >/dev/null)
+            rc=$?
             b_after=$(md5sum "$pb" | cut -d' ' -f1)
-            if [ "$b_before" = "$b_after" ]; then
+            if [ "$rc" -eq 4 ]; then
+                mods "Settings: smali patch 'hideDeviceParams' - đã áp trước đó"
+            elif [ "$b_before" = "$b_after" ]; then
                 warn "Settings: smali patch 'hideDeviceParams' KHONG khop (callback da doi?)"
+                [ -n "$rerr" ] && printf '%s\n' "$rerr" | while IFS= read -r ln; do
+                    [ -n "$ln" ] && warn "  $ln"
+                done
             else
                 mods "Settings: smali patch 'hideDeviceParams' OK"
             fi
