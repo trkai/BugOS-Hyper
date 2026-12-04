@@ -105,7 +105,7 @@ command -v python3 >/dev/null || { warn_msg "không có python3 - bỏ qua"; exi
 # ---------------------------------------------------------------------------
 smali_with_retry() {
     local src="$1" out="$2" log="$3" pj="$4"
-    local attempt=0 max=12 cls f bak stem inner ibase
+    local attempt=0 max=12 cls f bak stem inner ibase prev=""
 
     # VÒNG LẶP, không phải một lần thử.
     #
@@ -150,6 +150,15 @@ smali_with_retry() {
             warn_msg "  không thấy file smali của class lỗi: $cls"
             return 1
         }
+
+        # Cùng một class lỗi lại ngay sau khi đã bỏ nó = file không xoá được
+        # (read-only, hoặc rm hỏng). Không có chốt này thì vòng lặp quay đủ 12
+        # lần, in 12 dòng giống nhau rồi mới bỏ cuộc.
+        if [ "$cls" = "$prev" ]; then
+            warn_msg "  không xoá được $cls - dừng"
+            return 1
+        fi
+        prev="$cls"
 
         # Vòng đầu: thử bỏ DEBUG INFO (rẻ hơn về thiệt hại - giữ được class).
         # Lỗi ghi ở DexWriter.writeDebugAndCodeItems nên có lúc chỉ cần thế.
