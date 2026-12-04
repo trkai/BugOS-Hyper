@@ -40,6 +40,12 @@
 #       Trả AVAILABLE để nó hiện lại trên trang Vị trí - đây là công tắc gốc của
 #       Xiaomi, đọc/ghi Settings$Global assisted_gps_enabled, không phụ thuộc GMS.
 #       Không sửa resource: preference đã có trong XML, chỉ bị controller báo ẩn.
+#       ĐÃ KIỂM TRÊN MÁY (annibale, BugOS 1.1 / OS4.0.7.0.XPKCNXM, 2026-12-05):
+#       vá classes3.dex của Settings.apk đang chạy rồi cài đè bằng pm install,
+#       dòng "Sử dụng GPS được hỗ trợ" hiện ra trên trang Vị trí, gạt tắt/bật
+#       ghi đúng 0/1 vào global assisted_gps_enabled, không crash.
+#       Lưu ý khi test kiểu này: bản cài vào /data/app sẽ đè bản trong ROM ở mọi
+#       lần flash sau, phải pm uninstall com.android.settings trước khi flash.
 #     IconDisplayCustomizationSettings.setupShowNotificationIconCount
 #                                                            -> thêm 3/4/5 icon
 #     DeviceBasicInfoPresenter.initData / updateCameraInfo
