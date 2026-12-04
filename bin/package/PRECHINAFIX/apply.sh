@@ -117,7 +117,7 @@ VAFILE=0
 # ---------------------------------------------------------------------------
 smali_with_retry() {
     local src="$1" out="$2" log="$3" pj="$4"
-    local attempt=0 max=12 cls f bak
+    local attempt=0 max=12 cls f bak stem inner ibase
 
     # VÒNG LẶP, không phải một lần thử.
     #
@@ -139,18 +139,38 @@ smali_with_retry() {
             return 1
         }
 
+        # Lỗi thường in descriptor "... method Lcom/foo/Bar; ...", nhưng có bản
+        # in thẳng đường dẫn ".../com/foo/Bar.smali[12,4]". Đọc cả hai dạng.
         cls=$(grep -o 'method L[^;]*;' "$log" 2>/dev/null | head -n 1 | sed 's/^method L//; s/;$//')
-        [ -n "$cls" ] || return 1
+        if [ -z "$cls" ]; then
+            cls=$(grep -oE '[A-Za-z0-9_$@./:+-]+\.smali' "$log" 2>/dev/null | head -n 1 \
+                | sed 's/\.smali$//' | sed "s#^$src/##")
+        fi
+
+        # Không đọc được tên class thì PHẢI nói ra. Trước đây chỗ này return 1
+        # im lặng: build đỏ mà log không có một dòng nào giải thích vì sao.
+        if [ -z "$cls" ]; then
+            warn_msg "  không đọc được tên class từ lỗi smali - dừng"
+            tail -n 5 "$log" 2>/dev/null | while IFS= read -r ln; do
+                [ -n "$ln" ] && warn_msg "    $ln"
+            done
+            return 1
+        fi
 
         f="$src/$cls.smali"
-        [ -f "$f" ] || return 1
+        [ -f "$f" ] || {
+            warn_msg "  không thấy file smali của class lỗi: $cls"
+            return 1
+        }
 
         # Vòng đầu: thử bỏ DEBUG INFO (rẻ hơn về thiệt hại - giữ được class).
         # Lỗi ghi ở DexWriter.writeDebugAndCodeItems nên có lúc chỉ cần thế.
         # Không thử lại cách này ở các vòng sau: đã chứng minh không đủ, thử
         # nữa chỉ tốn 6 giây mỗi vòng.
         if [ "$attempt" -eq 1 ]; then
-            bak="$f.dbg"
+            # Backup ra NGOÀI cây smali: để trong cây thì file .dbg nằm cùng
+            # thư mục, dễ bị công cụ khác quét nhầm và làm bẩn cây smali.
+            bak="$log.dbg"
             cp -f "$f" "$bak" 2>/dev/null
             sed -i -E '/^[[:space:]]*\.(line|local|end local|restart local|param|end param|prologue|epilogue|source)([[:space:]]|$)/d' "$f"
             if java -jar "$SMALI_JAR" a --api 37 "$src" -o "$out" >"$log" 2>&1; then
@@ -158,17 +178,35 @@ smali_with_retry() {
                 rm -f "$bak"
                 return 0
             fi
-            mv -f "$bak" "$f" 2>/dev/null
+            [ -f "$bak" ] && mv -f "$bak" "$f" 2>/dev/null
         fi
 
         # Không bỏ class nằm trong bảng patch - mất patch còn tệ hơn hỏng dex.
-        if [ -f "$pj" ] && grep -q "\"${cls}\.smali\"" "$pj" 2>/dev/null; then
+        # grep -F: tên class có '$' (inner class) và '.' nên phải khớp nguyên văn,
+        # không để grep hiểu là regex.
+        if [ -f "$pj" ] && grep -qF "\"${cls}.smali\"" "$pj" 2>/dev/null; then
             warn_msg "  class lỗi '$cls' nằm trong bảng patch - không xoá, dừng"
             return 1
         fi
 
+        # Inner class cũng phải kiểm tra: xoá class cha mà giữ Foo$Bar.smali thì
+        # vòng sau assembler lại chết, còn nếu Foo$Bar có trong bảng patch thì
+        # xoá nó là mất patch trong im lặng.
+        stem="${f%.smali}"
+        for inner in "$stem"\$*.smali; do
+            [ -e "$inner" ] || continue
+            ibase="${inner#$src/}"
+            if [ -f "$pj" ] && grep -qF "\"$ibase\"" "$pj" 2>/dev/null; then
+                warn_msg "  inner class '${ibase%.smali}' nằm trong bảng patch - không xoá, dừng"
+                return 1
+            fi
+        done
+
         warn_msg "  bỏ class smali không ghi được: $cls"
         rm -f "$f"
+        for inner in "$stem"\$*.smali; do
+            [ -e "$inner" ] && rm -f "$inner"
+        done
     done
 }
 
