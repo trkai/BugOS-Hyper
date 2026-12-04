@@ -1,91 +1,296 @@
-@echo off&setlocal enabledelayedexpansion
-title Welcome to Classic ROM Installer
-cd %~dp0
-set fastboot=META-INF\fastboot
-set /p DeviceCodeRom=<META-INF\Data\DeviceCode
+@echo off
+chcp 65001 >nul 2>&1
+setlocal EnableExtensions EnableDelayedExpansion
+cd /d "%~dp0"
+mode con: cols=92 lines=34 >nul 2>&1
+color 0B
+title Classic ROM Installer
+
+set "FASTBOOT=META-INF\fastboot.exe"
+set "ZSTD=META-INF\zstd"
+set "DEVICE_FILE=META-INF\Data\DeviceCode"
+set "ACT_REQ=META-INF\Data\ActivationRequired"
+set "ACT_URL_FILE=META-INF\Data\ActivationURL"
+set "ACT_KEY_FILE=META-INF\Data\ActivationKey"
+rem Windows dung PowerShell thay cho .exe: Smart App Control (WDAC) chan binary
+rem Go chua ky ("blocked by your organization's Device Guard policy").
+rem activation.ps1 chi dung Invoke-RestMethod + WinRT crypto (deu la code Microsoft).
+set "ACT_PS=META-INF\bin\activation.ps1"
+set "PSCMD=powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File"
+set "ACT_TICKET=%TEMP%\bugos-flash.ticket"
+set "ACT_IMG_KEY=%TEMP%\bugos-image.key"
+set "ACT_STATUS=%TEMP%\bugos-act.status"
+set "BAR==========================================================================================="
+
+echo(!BAR!
+echo   CLASSIC ROM INSTALLER
+echo(!BAR!
 echo.
-echo.[i] - Read this information before flashing
+echo   [i] Đọc kỹ trước khi flash  /  Read before flashing
 echo.
-echo.1. Our ROM,like most other custom ROMS,requires an unlocked bootloader!If your device is NOT,please close this window.
-echo.2. You have to choose carefully else you will LOST ALL DATA!
-echo.3. THIS IS A FREE ROM!!!If you see someone sell or install this ROM for fees,please CONTACT ADMIN NOW.
-echo.4. We will NOT take responsibility if you brick your phone or lose all data while installing this ROM.
-echo.5. Make sure you have downloaded the exact build for your device, else you might get bricked.
-
-echo.[i] - If you have read and agreed to all of the above,press any key to start the installation.
-echo.[i] - Else, exit this window.
-pause >NUL 2>NUL
-echo.=========================================================================================
-echo. Please Choose Format Option Before Flash ROM
+echo    1. Cần bootloader ĐÃ MỞ KHÓA. Nếu chưa, đóng cửa sổ này ngay.
+echo    2. Chọn sai sẽ MẤT TOÀN BỘ DỮ LIỆU. Hãy chắc chắn.
+echo    3. ROM MIỄN PHÍ. Nếu thấy ai bán / thu tiền cài, liên hệ Admin.
+echo    4. Không chịu trách nhiệm nếu máy brick hoặc mất dữ liệu.
+echo    5. Kiểm tra kỹ bản ROM phải đúng model thiết bị.
 echo.
-echo.   y = Format All Data(Clean Flash)         
-echo.   n = Keep Data And Document(Dirty Flash)
+echo   Đã đọc và đồng ý? Nhấn phím bất kỳ để tiếp tục.
+echo   (Đóng cửa sổ nếu chưa sẵn sàng.)
+pause >nul 2>&1
+
+echo(!BAR!
+echo   CHỌN CHẾ ĐỘ FLASH  /  FLASH MODE
 echo.
-echo.=========================================================================================
-set /p CHOICE="Your choice {y/n}: "
-echo.=========================================================================================
-echo.Make Sure Your Devices Is On Fastboot Mode
-echo.If It Still Not Detect Please Install Driver
-echo.And Try Again...
-echo.=========================================================================================
+echo    [Y] Xóa sạch dữ liệu  - Clean flash  (format userdata)
+echo    [N] Giữ lại dữ liệu   - Dirty flash  (keep data)
+echo(!BAR!
+set "CHOICE="
+set /p "CHOICE=   Nhập lựa chọn [Y/N]: "
+if /I "!CHOICE!"=="y" (set "CHOICE=y") else (set "CHOICE=n")
+echo    -^> Chế độ đã chọn: !CHOICE!
 
-for /f "tokens=2" %%a in ('!fastboot! getvar product 2^>^&1 ^| findstr /l /b /c:"product:"') do set DeviceCodeReal=%%a
-for /f "tokens=2" %%a in ('!fastboot! getvar slot-count 2^>^&1 ^| findstr /l /b /c:"slot-count:"') do set fqlx=%%a
-if "!fqlx!" == "2" (set fqlx=AB)  else (set fqlx=A)
+echo(!BAR!
+echo   KIỂM TRA THIẾT BỊ  /  DEVICE CHECK
+echo.
+echo   Đưa thiết bị vào FASTBOOT MODE.
+echo   Nếu không nhận, cài driver rồi chạy lại.
+echo(!BAR!
+title Classic ROM Installer - Device check
 
-if "!DeviceCodeReal!" == "mars" set DeviceCodeReal=star
+if not exist "%DEVICE_FILE%" (
+    color 0E
+    echo   [X] Thiếu file: %DEVICE_FILE%
+    pause
+    exit /b 1
+)
+if not exist "%FASTBOOT%" (
+    color 0E
+    echo   [X] Thiếu fastboot: %FASTBOOT%
+    pause
+    exit /b 1
+)
+if not exist "%ZSTD%" if not exist "%ZSTD%.exe" (
+    color 0E
+    echo   [X] Thiếu zstd: %ZSTD%
+    pause
+    exit /b 1
+)
 
-echo !DeviceCodeReal! | findstr /b /c:"!DeviceCodeRom!"  >nul 2>nul 
+set "DEVICE_ROM="
+set /p "DEVICE_ROM=" <"%DEVICE_FILE%"
 
+set "DEVICE_REAL="
+set "SLOTS="
+for /f "tokens=2" %%a in ('!FASTBOOT! getvar product 2^>^&1 ^| findstr /l /b /c:"product:"') do set "DEVICE_REAL=%%a"
+for /f "tokens=2" %%a in ('!FASTBOOT! getvar slot-count 2^>^&1 ^| findstr /l /b /c:"slot-count:"') do set "SLOTS=%%a"
+
+if "!SLOTS!"=="2" (set "FLASH_MODE=AB") else (set "FLASH_MODE=A")
+if "!DEVICE_REAL!"=="mars" set "DEVICE_REAL=star"
+
+echo(!DEVICE_REAL! | findstr /b /c:"!DEVICE_ROM!" >nul 2>&1
 if errorlevel 1 (
-    title Device Code Mismatch! & echo. Device codename does not match, your device is "!DeviceCodeReal!". This rom file is for "!DeviceCodeRom!". & pause & exit /B 1
+    color 0E
+    echo   [X] SAI MÃ THIẾT BỊ  /  DEVICE CODE MISMATCH
+    echo       Thiết bị: !DEVICE_REAL!   ^|   ROM này: !DEVICE_ROM!
+    pause
+    exit /b 1
 )
 
-for /f %%i in ('dir /b *.img.zst') do (
- 	set par=%%i
- 	set par=!par:.img.zst=!
- 	del /s /q !par!.img >nul 2>nul 
- 	echo.  Extract !par! ...
-   	META-INF\zstd -d !par!.img.zst -o !par!.img
+echo   [OK] Thiết bị : !DEVICE_REAL!
+echo   [OK] ROM      : !DEVICE_ROM!
+echo   [OK] Slot     : !FLASH_MODE!
+echo   [OK] Chế độ   : !CHOICE!
+
+set "ACT_ON=0"
+if exist "%ACT_REQ%" for /f "usebackq delims=" %%a in ("%ACT_REQ%") do set "ACT_ON=%%a"
+if "!ACT_ON!"=="1" (
+    if not exist "%ACT_PS%" (
+        color 0E
+        echo   [X] Thiếu activation.ps1 trong package.
+        pause
+        exit /b 1
+    )
+    set "ACT_URL="
+    set "ACT_KEY="
+    if exist "%ACT_URL_FILE%" for /f "usebackq delims=" %%a in ("%ACT_URL_FILE%") do set "ACT_URL=%%a"
+    if exist "%ACT_KEY_FILE%" for /f "usebackq delims=" %%a in ("%ACT_KEY_FILE%") do set "ACT_KEY=%%a"
+    if "!ACT_URL!"=="" (
+        color 0E
+        echo   [X] Thiếu ActivationURL trong package.
+        pause
+        exit /b 1
+    )
+    if "!ACT_KEY!"=="" (
+        color 0E
+        echo   [X] Thiếu ActivationKey trong package.
+        pause
+        exit /b 1
+    )
+    set "SERIAL="
+    for /f "tokens=2" %%a in ('!FASTBOOT! getvar serialno 2^>^&1 ^| findstr /l /b /c:"serialno:"') do set "SERIAL=%%a"
+    if "!SERIAL!"=="" (
+        color 0E
+        echo   [X] Không đọc được serial thiết bị.
+        pause
+        exit /b 1
+    )
+    set "BUILD_ID="
+    if exist "META-INF\Data\BuildID" for /f "usebackq delims=" %%a in ("META-INF\Data\BuildID") do set "BUILD_ID=%%a"
+    if "!BUILD_ID!"=="" (
+        color 0E
+        echo   [X] Thiếu BuildID trong package.
+        pause
+        exit /b 1
+    )
+    echo(!BAR!
+    echo   KÍCH HOẠT SERIAL  /  SERIAL ACTIVATION
+    echo(!BAR!
+    echo   Serial: !SERIAL!
+    echo   Đang xin lượt flash từ server...
+    if exist "!ACT_STATUS!" del /q "!ACT_STATUS!" >nul 2>&1
+    !PSCMD! "!ACT_PS!" flash-authorize -Api "!ACT_URL!" -Serial "!SERIAL!" -BuildId "!BUILD_ID!" -Installer windows -Ticket "!ACT_TICKET!" -Pubkey "!ACT_KEY!" -StatusFile "!ACT_STATUS!" >nul
+    if errorlevel 1 (
+        color 0E
+        echo       Cần cấp thêm lượt trong app admin, hoặc kiểm tra kết nối mạng.
+        pause
+        exit /b 1
+    )
+    rem Khong in so luot o day: luot duoc tru ngay sau buoc giai ma image, nen
+    rem con so tu flash-authorize la so TRUOC khi tru - in ra se gay hieu nham.
+    echo   [OK] Đã cấp lượt flash.
 )
 
-for /f %%i in ('dir /b images') do (
-	set par=%%~ni
-	set url=images\%%i
-	if !par! == cust ( 
-		!fastboot! flash !par! !url!  >nul 2>nul 
-	) else if !par! == preloader_raw (
-		!fastboot! flash preloader_a !url! >nul 2>nul 
-		!fastboot! flash preloader_b !url! >nul 2>nul 
-		!fastboot! flash preloader1 !url! >nul 2>nul 
-		!fastboot! flash preloader2 !url! >nul 2>nul 
-	) else if !fqlx! == AB ( 
-		!fastboot! flash !par!_a !url!
-		!fastboot! flash !par!_b !url!
-	) else ( 
-		!fastboot! flash !par! !url!
-	)
+set "IMG_ENC=0"
+if exist "META-INF\Data\ImageEncrypted" for /f "usebackq delims=" %%a in ("META-INF\Data\ImageEncrypted") do set "IMG_ENC=%%a"
+if "!IMG_ENC!"=="1" (
+    if not "!ACT_ON!"=="1" (
+        color 0E
+        echo   [X] Bản ROM mã hóa image nhưng chưa bật activation.
+        pause
+        exit /b 1
+    )
+    set "BUILD_ID="
+    if exist "META-INF\Data\BuildID" for /f "usebackq delims=" %%a in ("META-INF\Data\BuildID") do set "BUILD_ID=%%a"
+    if "!BUILD_ID!"=="" (
+        color 0E
+        echo   [X] Thiếu BuildID trong package.
+        pause
+        exit /b 1
+    )
+    echo   Đang lấy khóa giải mã image...
+    !PSCMD! "!ACT_PS!" image-key -Api "!ACT_URL!" -Serial "!SERIAL!" -BuildId "!BUILD_ID!" -Ticket "!ACT_TICKET!" -Pubkey "!ACT_KEY!" -Out "!ACT_IMG_KEY!" >nul
+    if errorlevel 1 (
+        color 0E
+        echo   [X] Không lấy được image key.
+        pause
+        exit /b 1
+    )
+    echo   [OK] Đã lấy khóa giải mã.
+    !PSCMD! "!ACT_PS!" decrypt-tree -Root . -KeyFile "!ACT_IMG_KEY!" -BuildId "!BUILD_ID!" -KeepEncrypted
+    if errorlevel 1 (
+        call :CLEANUP_IMAGES
+        color 0E
+        echo   [X] Giải mã image thất bại.
+        pause
+        exit /b 1
+    )
+    echo   [OK] Đã giải mã xong.
 )
 
-if exist super.img (
-        !fastboot! flash super super.img
-        del /s /q super.img >nul 2>nul 
+rem Tru luot NGAY sau khi cap luot + lay khoa giai ma, khong doi den cuoi.
+rem Nho vay so luot tren server dung ngay lap tuc, va cuoi buoc flash khong
+rem con phai cho goi mang nao nua truoc khi reboot.
+if "!ACT_ON!"=="1" (
+    echo   Đang trừ lượt flash...
+    if exist "!ACT_STATUS!" del /q "!ACT_STATUS!" >nul 2>&1
+    !PSCMD! "!ACT_PS!" flash-consume -Api "!ACT_URL!" -Serial "!SERIAL!" -Ticket "!ACT_TICKET!" -StatusFile "!ACT_STATUS!" >nul
+    set "ACT_RC=!errorlevel!"
+    set "REM_AFTER="
+    if exist "!ACT_STATUS!" for /f "usebackq tokens=1,2 delims==" %%a in ("!ACT_STATUS!") do set "REM_AFTER=%%b"
+    if not "!ACT_RC!"=="0" (
+        echo   [!] Đã cấp lượt nhưng chưa trừ được. Báo admin serial !SERIAL!.
+    ) else (
+        if defined REM_AFTER (
+            echo   [OK] Đã trừ lượt flash. Còn !REM_AFTER! lượt.
+        ) else (
+            echo   [OK] Đã trừ lượt flash.
+        )
+    )
 )
 
-
-if /I "%CHOICE%" == "y" (
-	echo.  Formatting...
-	!fastboot! erase frp  >NUL 2>NUL
-	!fastboot! erase userdata  >NUL 2>NUL
-        !fastboot! erase metadata  >NUL 2>NUL
-	echo.
+echo(!BAR!
+echo   GIẢI NÉN IMAGE  /  EXTRACTING
+for %%F in (*.img.zst) do (
+    set "NAME=%%~nF"
+    set "NAME=!NAME:.img=!"
+    del /q "!NAME!.img" >nul 2>&1
+    echo    - !NAME!
+    !ZSTD! -d "%%F" -o "!NAME!.img"
 )
 
-echo.  All done,Your Devices Is Automatic Restart...
-echo.  Now Wait For 10-15 Min For Booting
-echo.  
-echo.
-if !fqlx! == AB (!fastboot! set_active a  >NUL 2>NUL)
-!fastboot! reboot 
+echo(!BAR!
+echo   FLASH ROM
+title Classic ROM Installer - Flashing
+for %%F in ("images\*") do if /I not "%%~xF"==".enc" (
+    set "PART=%%~nF"
+    set "URL=%%F"
+    if /I "!PART!"=="cust" (
+        !FASTBOOT! flash !PART! "!URL!" >nul 2>&1
+        echo    - cust  [ok]
+    ) else if /I "!PART!"=="preloader_raw" (
+        !FASTBOOT! flash preloader_a "!URL!" >nul 2>&1
+        !FASTBOOT! flash preloader_b "!URL!" >nul 2>&1
+        !FASTBOOT! flash preloader1 "!URL!" >nul 2>&1
+        !FASTBOOT! flash preloader2 "!URL!" >nul 2>&1
+        echo    - preloader a/b/1/2  [ok]
+    ) else if "!FLASH_MODE!"=="AB" (
+        !FASTBOOT! flash !PART!_a "!URL!"
+        !FASTBOOT! flash !PART!_b "!URL!"
+    ) else (
+        !FASTBOOT! flash !PART! "!URL!"
+    )
+)
+
+if exist "super.img" (
+    echo    - super
+    !FASTBOOT! flash super super.img
+    del /q "super.img" >nul 2>&1
+)
+
+if /I "!CHOICE!"=="y" (
+    echo(!BAR!
+    echo   FORMAT DATA
+    !FASTBOOT! erase frp >nul 2>&1
+    !FASTBOOT! erase userdata >nul 2>&1
+    !FASTBOOT! erase metadata >nul 2>&1
+    echo    - frp / userdata / metadata  [ok]
+)
+
+echo(!BAR!
+echo   HOÀN TẤT  /  ALL DONE
+echo   Thiết bị sẽ tự khởi động lại. Vui lòng đợi 10-15 phút.
+if "!FLASH_MODE!"=="AB" (
+    !FASTBOOT! set_active a >nul 2>&1
+)
+
+rem Luot da duoc tru tu truoc khi flash (xem khoi sau buoc giai ma image),
+rem nen o day chi con reboot.
+!FASTBOOT! reboot
+echo(!BAR!
+title Classic ROM Installer - Done
+call :CLEANUP_IMAGES
 pause
-exit
+endlocal
+exit /b 0
+
+:CLEANUP_IMAGES
+if not "!IMG_ENC!"=="1" goto :CLEANUP_DONE
+rem Xoa vai GB image da giai ma. Tren Windows viec nay chay NGAY TRUOC "Press any
+rem key", khong in gi, nen rat de tuong la installer bi treo.
+echo   Đang dọn file ảnh tạm (vài GB) - có thể mất vài phút...
+del /q "images\*.img" >nul 2>&1
+del /q "super.img" >nul 2>&1
+del /q "*.img.zst" >nul 2>&1
+echo   [OK] Đã dọn xong.
+:CLEANUP_DONE
+exit /b 0
