@@ -55,6 +55,9 @@ RE_REF = re.compile(
     r"L(?P<cls>[^;]+);->(?P<mem>[\w$<>]+)"
     r"(?:\((?P<sig>[^)]*)\)(?P<ret>\S+)|:(?P<fld>\S+))"
 )
+# Khóa trong "added": "public static foo(ILjava/lang/String;)V" - không có chữ
+# ".method" ở đầu, nên RE_METHOD không dùng lại được.
+RE_KEY = re.compile(r"^(?:[\w\- ]+\s+)?([\w$<>]+)\(([^)]*)\)(\S+)$")
 
 # Thành viên của java.lang.Object, khai sẵn.
 #
@@ -118,6 +121,65 @@ def index_tree(root, index):
                                 entry["f"].add("%s:%s" % (m.group(1), m.group(2)))
             except OSError:
                 continue
+
+
+def index_additions(index, table):
+    """Nạp member mà CHÍNH bảng patch này sẽ thêm, trả về set class mới toanh.
+
+    Vì sao phải nạp: bảng có hai khóa sinh ra thành viên mới -
+      "added"   thêm method vào một lớp đã có trong base
+      "_newfile" tạo cả lớp mới (nội dung nằm trong "_body")
+    Thân hàm vá được phép gọi thẳng vào những member đó, và sau khi
+    apply_patches.py chạy thì chúng CHẮC CHẮN tồn tại. Nếu chỉ lập chỉ mục từ cây
+    smali (trạng thái TRƯỚC vá) thì tham chiếu hợp lệ bị báo THIEU và build dừng.
+
+    Đã xảy ra thật, build 05/12/2026: DeviceBasicInfoPresenter.initData (vá) gọi
+    ParseMiShopDataUtils->getItemTitle(Context;JSONObject;)String, mà method đó
+    do chính bảng thêm vào -> PRECHINAFIX dừng, build đỏ.
+
+    Trả về set class KHÔNG có trong cây, để bộ lọc "bảng này có thuộc cây này
+    không" không bị đánh lừa bởi lớp do bảng trước vừa bơm vào.
+    """
+    fresh = set()
+    for fname, ent in table.items():
+        cls = fname[: -len(".smali")] if fname.endswith(".smali") else fname
+        body = ent.get("_body")
+        is_new = isinstance(body, str)
+
+        # Lớp không có trong cây VÀ bảng không tạo file mới: apply_file() trong
+        # apply_patches.py sẽ bỏ qua khóa "added" (nó chỉ báo thiếu "methods"),
+        # nên method đó KHÔNG hề được thêm. Đừng nạp - để tham chiếu vào nó vẫn
+        # bị báo THIEU đúng như lúc chạy thật, thay vì che mất lỗi.
+        if cls not in index and not is_new:
+            continue
+
+        e = index.get(cls)
+        if e is None:
+            e = {"m": set(), "f": set(), "s": set()}
+            index[cls] = e
+            fresh.add(cls)
+
+        for key in (ent.get("added") or {}):
+            m = RE_KEY.match(key.strip())
+            if m:
+                e["m"].add("%s(%s)%s" % (m.group(1), m.group(2), m.group(3)))
+
+        if is_new:
+            for line in body.splitlines():
+                line = line.strip()
+                if line.startswith(".method"):
+                    m = RE_METHOD.match(line)
+                    if m:
+                        e["m"].add("%s(%s)%s" % (m.group(1), m.group(2), m.group(3)))
+                elif line.startswith(".super") or line.startswith(".implements"):
+                    m = re.search(r"L([^;]+);", line)
+                    if m:
+                        e["s"].add(m.group(1))
+                elif line.startswith(".field"):
+                    m = RE_FIELD.match(line)
+                    if m:
+                        e["f"].add("%s:%s" % (m.group(1), m.group(2)))
+    return fresh
 
 
 def lookup(index, cls, want, kind, seen=None):
@@ -195,6 +257,7 @@ def main(argv):
     checked = 0
     resolved = 0
     seen = set()
+    injected = set()
 
     for path in tables:
         with open(path, encoding="utf-8") as f:
@@ -213,11 +276,18 @@ def main(argv):
         if not pfile:
             own = 0
             for k in table:
-                if (k[: -len(".smali")] if k.endswith(".smali") else k) in index:
+                kk = k[: -len(".smali")] if k.endswith(".smali") else k
+                if kk in index and kk not in injected:
                     own += 1
                     break
             if not own:
                 continue
+
+        # Kiểm tham chiếu trên trạng thái SAU vá: member do bảng này thêm vào
+        # ("added" / "_newfile") phải có mặt trước khi soi, nếu không thân hàm
+        # vá gọi vào chúng sẽ bị báo THIEU oan.
+        injected |= index_additions(index, table)
+
         for fname, ent in table.items():
             cls = fname[: -len(".smali")] if fname.endswith(".smali") else fname
             for sig, body in ent.get("methods", {}).items():
