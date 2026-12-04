@@ -1,0 +1,15 @@
+{
+ "miui/systemui/util/liveupdate/PromotedNotificationParamUtils.smali": {
+  "methods": {
+   "public static final isNotificationPromotedOngoing(Landroid/service/notification/StatusBarNotification;)Z": [
+    ".method public static final isNotificationPromotedOngoing(Landroid/service/notification/StatusBarNotification;)Z",
+    "    .registers 2",
+    "",
+    "    sget-boolean v0, Lmiui/systemui/util/liveupdate/PromotedNotificationParamUtils;->FEATURE_DYNAMIC_ISLAND:Z",
+    "",
+    "    return v0",
+    ".end method"
+   ]
+  }
+ }
+}
