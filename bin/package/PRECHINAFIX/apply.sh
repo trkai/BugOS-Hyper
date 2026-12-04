@@ -108,6 +108,21 @@ VAFILE=0
 # VAFILE thấp hơn, rất dễ đọc lướt qua. Dòng cuối vì thế phải nói thẳng.
 VAFAIL=0
 
+# Đếm số bảng patch trỏ vào thành viên KHÔNG còn tồn tại trên base đang build.
+# Khác hẳn VAFAIL: VAFAIL là "không vá được", còn cái này là "vá được nhưng vá
+# SAI" - apply_patches.py thấy đúng tên + chữ ký method nên báo thành công, ghi
+# thân hàm của base cũ vào, và chỉ lúc máy chạy mới nổ:
+#
+#   java.lang.NoSuchMethodError: No direct method
+#     <init>(Lcom/miui/server/greeze/GreezeManagerService;ILjava/lang/String;Ljava/lang/String;)V
+#     in class Lcom/miui/server/greeze/GreezeManagerService$11;
+#       at ...GreezeManagerService.thawUid(GreezeManagerService.java:760)
+#
+# system_server chết -> máy tự reboot vài phút một lần (build #165, base
+# OS4.0.7.0). Loại hỏng này KHÔNG được phép ra ROM, nên nó là lỗi cứng: script
+# thoát khác 0 và build.sh dừng.
+REFBROKEN=0
+
 # ---------------------------------------------------------------------------
 # Lắp lại dex, tự xử lý class mà smali không ghi được.
 #
@@ -270,6 +285,43 @@ smali_with_retry() {
 }
 
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Cổng chặn: bảng patch có trỏ vào thành viên không còn tồn tại không?
+#
+# VÌ SAO PHẢI KIỂM TRƯỚC KHI VÁ: bảng patch sinh từ base cũ. apply_patches.py
+# chỉ so tên + chữ ký method, nên khi base mới đánh số lại lớp ẩn danh
+# (GreezeManagerService$11 -> $12) hay đổi accessor -$$Nest$m..., nó vẫn báo
+# "vá xong". Thân hàm cũ được ghi vào, build xanh, ROM ra vẫn boot - rồi
+# system_server chết ở lần đầu chạm vào đúng method đó. Không có cách nào phát
+# hiện sau khi đã smali lại, vì lúc đó cây đã mang thân hàm mới.
+#
+# verify_refs <cây smali> <bảng json> <nhãn>
+#   trả 0 = sạch (hoặc không kết luận được), 1 = có tham chiếu hỏng
+# ---------------------------------------------------------------------------
+verify_refs() {
+    local tree="$1" pj="$2" label="$3" out rc
+
+    [ -f "$TOOLS/verify_patch_refs.py" ] || return 0
+
+    out=$(python3 "$TOOLS/verify_patch_refs.py" "$tree" --patch-file "$pj" 2>&1)
+    rc=$?
+    case "$rc" in
+        0) return 0 ;;
+        2)
+            # Không phân giải được gì: bảng chỉ trỏ ra ngoài cây, hoặc verifier
+            # hỏng. Không đủ căn cứ để chặn build.
+            warn_msg "$label: không kiểm được tham chiếu - bỏ qua cổng chặn"
+            return 0 ;;
+    esac
+
+    # Chỉ in khối THIEU, bỏ dòng tổng kết để log không nhiễu.
+    warn_msg "$label: BẢNG PATCH TRỎ VÀO THÀNH VIÊN KHÔNG TỒN TẠI"
+    printf '%s\n' "$out" | sed -n '/^THIEU /,/^$/p' | sed '/^$/d' \
+        | while IFS= read -r l; do warn_msg "  $l"; done
+    return 1
+}
+
+# ---------------------------------------------------------------------------
 # Vá một APK: unpack MỘT lần, vá nhiều dex, repack MỘT lần.
 #
 # Dùng apk_dex_patch.py thay vì tự zip: nó ghi dex ở dạng STORED + canh lề 4
@@ -314,6 +366,11 @@ apply_dex_patch() {
             warn_msg "$apkname/$d: baksmali lỗi"
             _jlog=$(head -n 3 "$tmp/java.log" 2>/dev/null | tr '\n' ' ' | cut -c1-300)
             [ -n "$_jlog" ] && warn_msg "  $_jlog"
+            rm -rf "$tmp"; return 1; }
+
+        verify_refs "$tmp/sm/$dexname" "$pj" "$apkname/$d" || {
+            REFBROKEN=$((REFBROKEN + 1))
+            warn_msg "$apkname/$d: KHÔNG vá - sửa bảng patch theo đúng tên ở trên"
             rm -rf "$tmp"; return 1; }
 
         python3 "$TOOLS/apply_patches.py" "$tmp/sm/$dexname" "$pj" || {
@@ -377,6 +434,12 @@ apply_jar_patch() {
             _jlog=$(head -n 3 "$tmp/java.log" 2>/dev/null | tr '\n' ' ' | cut -c1-300)
             [ -n "$_jlog" ] && warn_msg "  $_jlog"
             rm -rf "$tmp"; return 1; }
+
+        verify_refs "$tmp/sm/$dexname" "$pj" "$name/$dexname" || {
+            REFBROKEN=$((REFBROKEN + 1))
+            warn_msg "$name/$dexname: KHÔNG vá - sửa bảng patch theo đúng tên ở trên"
+            rm -rf "$tmp"; return 1; }
+
         python3 "$TOOLS/apply_patches.py" "$tmp/sm/$dexname" "$pj" || {
             warn_msg "$name/$dexname: patch không áp được đủ - KHÔNG ghi đè jar"
             rm -rf "$tmp"; return 1; }
@@ -485,3 +548,15 @@ if [ "$VAFAIL" -gt 0 ]; then
 else
     log_msg "PRECHINAFIX: xong - $VAFILE file đã vá (sai chữ ký, COREPATCH phải chạy sau)"
 fi
+
+# Bảng patch trỏ vào thành viên đã biến mất là lỗi cứng, khác mọi loại hỏng
+# khác ở trên: ROM vẫn ra, vẫn boot, rồi system_server chết khi chạm đúng
+# method đó. Không được phép đi tiếp.
+if [ "$REFBROKEN" -gt 0 ]; then
+    warn_msg "PRECHINAFIX: DỪNG - $REFBROKEN bảng patch trỏ vào thành viên không còn tồn tại trên base này"
+    warn_msg "  Đây là lỗi làm máy tự reboot (NoSuchMethodError trong system_server)."
+    warn_msg "  Sửa bảng patch rồi build lại; xem hướng dẫn đầu bin/tools/verify_patch_refs.py."
+    exit 3
+fi
+
+exit 0

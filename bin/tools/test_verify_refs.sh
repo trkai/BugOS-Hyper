@@ -1,0 +1,181 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0
+# ---------------------------------------------------------------------------
+# Test cho verify_patch_refs.py - cổng chặn bảng patch trỏ vào thành viên đã
+# biến mất.
+#
+# Vì sao phải có test: chính script này đã ba lần liên tiếp báo "0 hỏng" SAI
+# (regex lớp dừng ở '$', os.path.relpath trả '\' trên Windows, rồi
+# startswith("") luôn đúng nên bỏ qua mọi dòng thân hàm). Một cổng chặn báo
+# sạch sai còn tệ hơn không có cổng chặn - nó làm người ta tin nhầm.
+#
+# Chạy: bash bin/tools/test_verify_refs.sh
+# ---------------------------------------------------------------------------
+set -u
+
+TOOL="$(cd "$(dirname "$0")" && pwd)/verify_patch_refs.py"
+WORK=$(mktemp -d) || exit 1
+trap 'rm -rf "$WORK"' EXIT
+
+PASS=0
+FAIL=0
+ok()   { PASS=$((PASS + 1)); printf '  [ok] %s\n' "$1"; }
+bad()  { FAIL=$((FAIL + 1)); printf '  [FAIL] %s\n' "$1"; }
+check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 (mong '$3', được '$2')"; fi; }
+
+# --- cây smali giả ---------------------------------------------------------
+# Bar        : có method ok(I)V, field mCount:I
+# Bar$1      : ctor (Lcom/foo/Bar;I)V  -> lớp ẩn danh đánh số
+# Bar$2      : ctor (Lcom/foo/Bar;II)V -> ctor KHÁC, để bắt lỗi đánh số lại
+# Base       : lớp cha, khai method inherited()V
+# Child      : .super Base -> method inherited()V phải tra được
+mkdir -p "$WORK/tree/com/foo"
+
+cat > "$WORK/tree/com/foo/Bar.smali" <<'SMALI'
+.class public Lcom/foo/Bar;
+.super Ljava/lang/Object;
+.field public mCount:I
+.method public static ok(I)V
+    .registers 1
+    return-void
+.end method
+SMALI
+
+cat > "$WORK/tree/com/foo/Bar\$1.smali" <<'SMALI'
+.class Lcom/foo/Bar$1;
+.super Ljava/lang/Object;
+.field final synthetic this$0:Lcom/foo/Bar;
+.method constructor <init>(Lcom/foo/Bar;I)V
+    .registers 3
+    return-void
+.end method
+SMALI
+
+cat > "$WORK/tree/com/foo/Bar\$2.smali" <<'SMALI'
+.class Lcom/foo/Bar$2;
+.super Ljava/lang/Object;
+.method constructor <init>(Lcom/foo/Bar;II)V
+    .registers 4
+    return-void
+.end method
+SMALI
+
+cat > "$WORK/tree/com/foo/Base.smali" <<'SMALI'
+.class public Lcom/foo/Base;
+.super Ljava/lang/Object;
+.method public inherited()V
+    .registers 1
+    return-void
+.end method
+SMALI
+
+cat > "$WORK/tree/com/foo/Child.smali" <<'SMALI'
+.class public Lcom/foo/Child;
+.super Lcom/foo/Base;
+.method public use()V
+    .registers 1
+    return-void
+.end method
+SMALI
+
+# --- bảng patch: mỗi kịch bản một file ------------------------------------
+mkpatch() {   # <tên> <thân hàm...>
+    local name="$1"; shift
+    python3 - "$WORK/$name.json" "$@" <<'PY'
+import json, sys
+out, body = sys.argv[1], sys.argv[2:]
+json.dump({"com/foo/Bar.smali": {"methods": {"public go(I)V": body}}},
+          open(out, "w"), ensure_ascii=False)
+PY
+}
+
+run() {   # <bảng> -> in "MÃ|nội dung"
+    local out rc
+    out=$(python3 "$TOOL" "$WORK/tree" --patch-file "$WORK/$1.json" 2>&1)
+    rc=$?
+    printf '%s|%s' "$rc" "$out"
+}
+
+echo "== A. tham chiếu đúng =="
+mkpatch a \
+  '.method public go(I)V' \
+  '    new-instance v0, Lcom/foo/Bar$1;' \
+  '    invoke-direct {v0, p0, p1}, Lcom/foo/Bar$1;-><init>(Lcom/foo/Bar;I)V' \
+  '    invoke-static {p1}, Lcom/foo/Bar;->ok(I)V' \
+  '    iget v1, p0, Lcom/foo/Bar;->mCount:I'
+r=$(run a)
+check "mã thoát"      "${r%%|*}" "0"
+case "${r#*|}" in *THIEU*) bad "không được báo THIEU";; *) ok "không báo THIEU";; esac
+
+echo "== B. lớp ẩn danh bị đánh số lại (đúng lỗi build #165) =="
+# Bar$1 có ctor (Lcom/foo/Bar;I)V; gọi ctor 2 tham số trên Bar$1 -> phải bắt
+mkpatch b \
+  '.method public go(I)V' \
+  '    new-instance v0, Lcom/foo/Bar$1;' \
+  '    invoke-direct {v0, p0, p1}, Lcom/foo/Bar$1;-><init>(Lcom/foo/Bar;II)V'
+r=$(run b)
+check "mã thoát" "${r%%|*}" "1"
+case "${r#*|}" in *'THIEU METHOD com/foo/Bar$1'*) ok "chỉ đúng lớp Bar\$1";; *) bad "thiếu THIEU METHOD Bar\$1";; esac
+
+echo "== C. field không tồn tại =="
+mkpatch c \
+  '.method public go(I)V' \
+  '    iget v1, p0, Lcom/foo/Bar;->mMissing:I'
+r=$(run c)
+check "mã thoát" "${r%%|*}" "1"
+# Dòng báo dùng %-6s nên "FIELD" thành "FIELD " (hai dấu cách) - so theo tên
+# thành viên, đừng so theo khoảng trắng.
+case "${r#*|}" in *'FIELD'*'mMissing:I'*) ok "báo đúng field";; *) bad "thiếu THIEU FIELD";; esac
+# Bản trước dùng group 3 làm cờ "là method" nên field bị báo thành method.
+case "${r#*|}" in *'THIEU METHOD com/foo/Bar -> mMissing'*) bad "field bị báo thành METHOD";; *) ok "field không bị báo thành METHOD";; esac
+
+echo "== D. tham chiếu ra ngoài cây (framework) =="
+mkpatch d \
+  '.method public go(I)V' \
+  '    invoke-virtual {p0}, Ljava/lang/Object;->hashCode()I' \
+  '    invoke-static {}, Lcom/ngoai/HeThong;->khongCo()V'
+r=$(run d)
+check "mã thoát" "${r%%|*}" "0"
+case "${r#*|}" in *THIEU*) bad "không được báo THIEU";; *) ok "bỏ qua lớp ngoài cây";; esac
+
+echo "== E. thành viên thừa kế từ lớp cha =="
+python3 - "$WORK/e.json" <<'PY'
+import json, sys
+json.dump({"com/foo/Child.smali": {"methods": {"public use()V": [
+    '.method public use()V',
+    '    invoke-virtual {p0}, Lcom/foo/Child;->inherited()V',
+]}}}, open(sys.argv[1], "w"), ensure_ascii=False)
+PY
+r=$(run e)
+check "mã thoát" "${r%%|*}" "0"
+case "${r#*|}" in *THIEU*) bad "không được báo THIEU";; *) ok "đi lên .super";; esac
+
+echo "== F. <init> KHÔNG thừa kế =="
+python3 - "$WORK/f.json" <<'PY'
+import json, sys
+json.dump({"com/foo/Child.smali": {"methods": {"public use()V": [
+    '.method public use()V',
+    '    invoke-direct {p0}, Lcom/foo/Child;-><init>()V',
+]}}}, open(sys.argv[1], "w"), ensure_ascii=False)
+PY
+r=$(run f)
+check "mã thoát" "${r%%|*}" "1"
+case "${r#*|}" in *'THIEU METHOD com/foo/Child'*) ok "ctor không đi lên lớp cha";; *) bad "ctor bị coi là thừa kế";; esac
+
+echo "== G. bảng chỉ trỏ ra ngoài cây -> không chặn build =="
+mkpatch g \
+  '.method public go(I)V' \
+  '    invoke-static {}, Lcom/ngoai/HeThong;->khongCo()V'
+r=$(run g)
+check "mã thoát" "${r%%|*}" "0"
+case "${r#*|}" in *'GHI CHU'*) ok "có ghi chú bỏ qua";; *) bad "thiếu ghi chú";; esac
+
+echo "== H. thiếu file bảng =="
+out=$(python3 "$TOOL" "$WORK/tree" --patch-file "$WORK/khong-ton-tai.json" 2>&1); rc=$?
+check "mã thoát" "$rc" "2"
+
+echo
+echo "-------------------------------------------"
+echo "PASS $PASS   FAIL $FAIL"
+[ "$FAIL" -eq 0 ] || exit 1
+exit 0

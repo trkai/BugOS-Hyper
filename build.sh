@@ -362,7 +362,14 @@ bash $work_dir/bin/modfile/Universal/insfile.sh
 # lại jar.
 # =============================================================================
 step "Vá de-China (PRECHINAFIX)"
-bash $work_dir/bin/package/PRECHINAFIX/apply.sh
+# Phải kiểm exit code: apply.sh thoát 3 khi bảng patch trỏ vào thành viên đã
+# biến mất trên base mới. Loại lỗi đó KHÔNG làm build đỏ trước đây - ROM ra vẫn
+# boot rồi system_server chết (NoSuchMethodError), máy tự reboot vài phút một
+# lần. Thà không có ROM còn hơn phát hành ROM tự reboot.
+bash $work_dir/bin/package/PRECHINAFIX/apply.sh || {
+    error "PRECHINAFIX thất bại - dừng build (xem thông điệp ngay trên)"
+    exit 1
+}
 step "Mở khoá tính năng (FEATURE_UNLOCK)"
 bash $work_dir/bin/package/FEATURE_UNLOCK/apply.sh
 step "Mod app (UpdateFile)"
