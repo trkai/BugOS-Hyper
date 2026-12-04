@@ -6,6 +6,35 @@ regionTYPE=$(cat $work_dir/bin/ddevice/device_type.txt)
 MAIN_FOLDER="$work_dir/build/baserom/images"
 
 if [[ $regionTYPE == "China" ]]; then 
+  # ---- Thay GMS APEX (tùy chọn) ------------------------------------------
+  # GMS core KHÔNG nằm trong repo. Base ROM (OS4 China) đã có sẵn
+  # product/apex/com.google.android.gmssystem.prodvic.apex (155 MB, ký GOOGPLAY).
+  # Muốn dùng bộ GMS khác thì thả file .apex vào gmsservices/apex/ - mod này ghi
+  # đè lên đúng file tương ứng trong base (tìm theo tên gói trong manifest, nên
+  # tên file không cần trùng).
+  #
+  # Kiểm tra TRƯỚC khi ghi: APEX sai chữ ký hoặc version thấp hơn base sẽ bị hệ
+  # thống từ chối lúc mount, và khi đó GMS biến mất khỏi máy (Play Store, Maps,
+  # Play Services chết). Phải để build đỏ trên runner, không phải để người dùng
+  # phát hiện sau khi flash.
+  APEX_SRC="$work_dir/bin/modfile/Universal/gmsservices/apex"
+  if [ -d "$APEX_SRC" ]; then
+    for cand in "$APEX_SRC"/*.apex; do
+      [ -f "$cand" ] || continue
+      res=$(python3 "$work_dir/bin/modfile/Universal/gmsservices/apex_check.py" \
+              --candidate "$cand" --base-dir "$MAIN_FOLDER/product/apex" 2>&1)
+      rc=$?
+      if [ "$rc" -ne 0 ]; then
+        error "GMS APEX $(basename "$cand") bị từ chối: $res"
+        error "Bỏ file này khỏi gmsservices/apex/ hoặc thay bằng bản hợp lệ."
+        exit 1
+      fi
+      apex_target=$(printf '%s' "$res" | cut -d'|' -f2)
+      cp -f "$cand" "$apex_target"
+      mods "GMS APEX: thay $(basename "$apex_target") - $(printf '%s' "$res" | cut -d'|' -f4) >= base $(printf '%s' "$res" | cut -d'|' -f5)"
+    done
+  fi
+
   # Google (Velvet) KHÔNG tải ở đây. Bản tải từ release ngoài là APK đơn, không có
   # config split, nên nếu đặt vào product/priv-app/GoogleVelvet thì manifest khai
   # requiredSplitTypes mà thiếu split -> PackageManager từ chối cả gói.
