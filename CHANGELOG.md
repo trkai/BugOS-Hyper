@@ -1,46 +1,46 @@
 BugOS 1.1 - UNOFFICIAL | Android 17 | REDMI K90
-Maintainer: @<your_telegram>
+Người duy trì: @<your_telegram>
 
-Build Info:
-• Device: annibale
-• Base: HyperOS 4.0.7.0.XPKCNXM (China)
+Thông tin bản dựng:
+• Thiết bị: annibale
+• Nền: HyperOS 4.0.7.0.XPKCNXM (China)
 • Variant: user
-• Type: release
-• Release: 1.1
-• Build Date: 05-12-2026
-• Size: X.XX GB
+• Loại: release
+• Phiên bản: 1.1
+• Ngày dựng: 05-12-2026
+• Dung lượng: X.XX GB
 
-Changelog:
-• Pre-rooted with SukiSU Ultra, manager installs on first boot
-• OxygenOS-style Settings, redesigned My Device page
-• BugOS logo in Settings, OS version row shows the plain code (OS4.0.7.0.XPKCNXM)
-• Bootloader reports locked
-• "Assisted GPS" toggle restored
-• Google services entry visible on China ROM
-• Notification delay fixed, FCM wake fix baked into services.jar
-• Per-app notification whitelist, Greezer disabled
-• Blur for media island and media notification
-• Screenshot restriction removed
-• Power menu opens instantly (China delay removed)
-• Older APK versions can be installed
-• 3 performance profiles via bugos-perf
-• FPS cap removed, 120Hz / 90Hz / 1Hz + SmartFPS unlocked
-• Advanced texture, MEMC and GameTurbo unlocked
-• Low-RAM limits removed, Memory Extension kept on
-• Weather and Gallery replaced, Xiaomi market can self-update
-• 62 languages, HyperOS fonts
-• LunarisDolby for audio
-• BugOS v6 boot animation
-• China apps debloated
-• Activation gate with one-time flash tickets, encrypted images
-• Removed: Zygisk stack, HyperIsland, Fake Lock
+Thay đổi:
+• Root sẵn bằng SukiSU Ultra, manager tự cài ở lần khởi động đầu
+• Cài đặt giao diện OxygenOS, trang "Thiết bị của tôi" thiết kế lại
+• Logo BugOS trong Cài đặt, dòng phiên bản hiện đúng mã OS (OS4.0.7.0.XPKCNXM)
+• Bootloader báo đã khoá
+• Hiện lại công tắc "Sử dụng GPS được hỗ trợ"
+• Hiện mục dịch vụ Google trên ROM China
+• Hết trễ thông báo, bản vá đánh thức FCM nhúng thẳng vào services.jar
+• Whitelist thông báo theo từng app, tắt Greezer
+• Nền mờ cho media island và thông báo media
+• Bỏ giới hạn chụp màn hình
+• Menu nguồn mở ngay (bỏ độ trễ của bản China)
+• Cài được APK phiên bản cũ hơn
+• 3 mức hiệu năng qua bugos-perf
+• Bỏ giới hạn FPS, mở 120Hz / 90Hz / 1Hz + SmartFPS
+• Mở advanced texture, MEMC và GameTurbo
+• Bỏ giới hạn RAM thấp, giữ Memory Extension
+• Thay Weather và Gallery, kho Xiaomi tự cập nhật được
+• 62 ngôn ngữ, font HyperOS
+• LunarisDolby cho âm thanh
+• Hoạt ảnh khởi động BugOS v6
+• Bỏ app rác của bản China
+• Kích hoạt serial với vé flash dùng một lần, image mã hoá
+• Đã bỏ: Zygisk stack, HyperIsland, Fake Lock
 
-Notes:
-> • Clean flash if you face issues.
-> • If you flashed the patched Settings build, run `pm uninstall com.android.settings` before flashing this one.
-> • Please report any bugs you find.
+Ghi chú:
+> • Nên flash sạch nếu gặp lỗi.
+> • Nếu từng cài bản Settings vá tay, chạy `pm uninstall com.android.settings` trước khi flash bản này.
+> • Báo lỗi nếu gặp.
 
-Credits & Thanks:
-• Kashi for the mods
-• SukiSU Ultra, CorePatch, LunarisDolby upstream
-• Testers and everyone who reported issues
+Ghi công:
+• Kashi cho các mod
+• SukiSU Ultra, CorePatch, LunarisDolby
+• Anh em test và những người đã báo lỗi
