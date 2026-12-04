@@ -44,10 +44,20 @@ for z in "$DIR"/Vector-*.zip; do
     install_one "$z" || rc=1
 done
 
+# Config Vector dựng sẵn: HyperIsland đã bật + đúng scope.
+# Script tự cài lúc boot cũng làm việc này; ở đây để đường cài tay cho ra
+# cùng kết quả, không phải mở app bật module bằng tay.
+if [ -f "$DIR/modules_config.db" ]; then
+    mkdir -p /data/adb/lspd/config 2>/dev/null
+    cp -f "$DIR/modules_config.db" /data/adb/lspd/config/modules_config.db 2>/dev/null
+    cp -f "$DIR/modules_config.db" /data/adb/lspd/modules_config.db 2>/dev/null
+    echo "[i] đã đặt config Vector (HyperIsland bật sẵn)"
+fi
+
 echo ""
 if [ "$rc" -eq 0 ]; then
     echo "[OK] Đã cài xong. KHỞI ĐỘNG LẠI MÁY để Zygisk nạp module."
-    echo "     Sau khi reboot: mở app Vector để bật HyperIsland, rồi cài HyperIsland APK."
+    echo "     HyperIsland đã có sẵn trong ROM và đã bật trong config Vector."
 else
     echo "[X] Có module cài lỗi - xem log phía trên."
 fi

@@ -1,44 +1,56 @@
-BugOS - Zygisk stack (Vector + NeoZygisk)
-========================================
+BugOS - Zygisk stack (NeoZygisk + Vector + HyperIsland)
+======================================================
 
-ROM này có sẵn 2 module root trong /system/etc/bugos/modules/:
+ROM nay da tich hop san, KHONG phai cai gi sau khi flash:
 
-  NeoZygisk-v2.4-289-release.zip   cung cấp Zygisk cho KernelSU/SukiSU
-  Vector-v2.2-3080-Release.zip     framework hook tuong thich Xposed/LSPosed
+  /system/etc/bugos/modules/NeoZygisk-v2.4-289-release.zip
+  /system/etc/bugos/modules/Vector-v2.2-3080-Release.zip
+  /system/etc/bugos/modules/modules_config.db    config Vector dung san
+  /system/etc/bugos/modules/install.sh           duong cai tay (du phong)
+  /product/app/HyperIsland/HyperIsland.apk       app, cai san
 
-Vi sao can ca hai: KernelSU (va SukiSU) KHONG co Zygisk. Vector la module
-Zygisk, khong co loader thi no khong chay. Thu tu bat buoc la NeoZygisk
-truoc, Vector sau.
+CHUYEN GI XAY RA SAU KHI FLASH:
 
-CACH CAI (1 lan, can root):
+  Lan boot dau, mot init service (bugos-zygisk) tu:
+    1. cho may boot xong
+    2. cai NeoZygisk roi Vector qua ksud (di qua su)
+    3. chep config Vector -> HyperIsland da BAT + dung scope
+    4. reboot MOT lan (co co chan, khong bao gio lap)
+  Lan boot thu hai: Zygisk nap Vector, HyperIsland hoat dong.
 
-  su -c sh /system/etc/bugos/modules/install.sh
+  Tat tu reboot: config.env -> zygisk_auto_reboot=false, build lai.
 
-Roi KHOI DONG LAI may. Sau khi reboot, mo app Vector (neu chua co thi cai
-manager.apk trong module) de bat cac module Xposed.
+VI SAO PHAI REBOOT MOT LAN:
 
-SU DUNG VOI HYPERISLAND:
-  HyperIsland da duoc cai san trong ROM (product/app/HyperIsland), khong
-  phai cai them APK.
+  KernelSU nap module o post-fs-data, TRUOC khi zygote chay. Module cai luc
+  may da boot xong thi chi co hieu luc tu lan boot sau. Khong co cach nao
+  tranh duoc, tru khi nhung han loader vao zygote (phai sua ramdisk +
+  sepolicy, rui ro bootloop rat cao).
 
-  1. Chay install.sh o tren, roi KHOI DONG LAI may.
-  2. Mo app Vector (manager.apk trong module) -> Modules.
-  3. Bat HyperIsland trong danh sach.
-  4. Chon pham vi (scope): com.android.systemui, com.android.settings.
-  5. Khoi dong lai lan nua.
+NEU KHONG CHAY DUOC:
 
-  Neu Vector khong liet ke HyperIsland: do la app he thong. Thu xoa ban
-  cai san va cai lai bang APK thuong (trong /system/etc/bugos/modules
-  khong con APK, tai lai tu nguon phat hanh cua app).
+  Xem log:
+    adb shell cat /data/local/tmp/bugos-zygisk.log
+
+  Cai tay (neu log bao loi):
+    su -c sh /system/etc/bugos/modules/install.sh
+    roi khoi dong lai may.
+
+  Kiem tra da cai:
+    su -c ls /data/adb/modules        -> phai co zygisksu va zygisk_vector
 
 LUU Y:
-  - Vector hook vao SystemUI. ROM nay da sua SystemUI (PRECHINAFIX +
-    overlay da ngon ngu), nen neu SystemUI crash lien tuc sau khi bat
-    HyperIsland thi tat module trong Vector roi reboot.
+
+  - Vector hook vao SystemUI. ROM nay da sua SystemUI (PRECHINAFIX + overlay
+    da ngon ngu), nen neu SystemUI crash lien tuc thi tat HyperIsland trong
+    Vector roi reboot.
   - Co framework hook thi mot so app ngan hang / Play Integrity se bao
-    "thiet bi khong dat". Do la danh doi co huu, khong phai loi ROM.
-  - Go hoan toan: xoa 2 thu muc /data/adb/modules/zygisk_vector va
-    /data/adb/modules/zygisk_zygisknext (hoac neozygisk), roi reboot.
+    "thiet bi khong dat". Danh doi co huu, khong phai loi ROM.
+  - Go hoan toan: xoa /data/adb/modules/zygisksu va /data/adb/modules/zygisk_vector,
+    xoa /data/adb/lspd, roi reboot.
+  - Config Vector la dinh dang noi bo cua no. Neu Vector cap nhat doi schema,
+    no se tu tao DB moi va HyperIsland tro ve trang thai chua bat - khi do
+    bat tay trong app Vector.
 
 NGUON (GPL-3.0):
   https://github.com/JingMatrix/NeoZygisk

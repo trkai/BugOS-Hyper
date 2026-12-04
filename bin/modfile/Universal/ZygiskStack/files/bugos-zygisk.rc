@@ -1,0 +1,14 @@
+# BugOS Zygisk stack - cài module ở lần boot đầu.
+#
+# Dùng đúng khuôn của bugos-fcm.rc (đã kiểm chứng trên ROM này):
+#   - class late_start, KHÔNG `disabled`: init tự start.
+#   - KHÔNG dùng `on property:sys.boot_completed=1`: trigger đó không chạy
+#     trên ROM này (xem ghi chú dài trong bugos-fcm.rc).
+#   - seclabel u:r:shell:s0: domain này setprop được; phần ghi /data/adb thì
+#     script tự gọi su.
+service bugos-zygisk /system/bin/sh /system/bin/bugos-zygisk.sh
+    class late_start
+    user root
+    group root system
+    oneshot
+    seclabel u:r:shell:s0
