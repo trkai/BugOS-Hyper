@@ -9,9 +9,6 @@ __pycache__/
 build/
 out/
 *.zip
-# Ngoại lệ: 2 module root đóng gói sẵn trong ROM (ZygiskStack). Đây là file
-# NGUỒN cần cho build, không phải ROM thành phẩm - thiếu chúng thì mod dừng.
-!bin/modfile/Universal/ZygiskStack/files/*.zip
 # Bootanimation nguồn (zip trần, không nén) cũng là file build cần.
 !bin/modfile/Universal/BootAnimation/files/*.zip
 

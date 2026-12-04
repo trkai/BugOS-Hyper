@@ -266,11 +266,11 @@ dispatch_mods() {
     # CHỈ chạy update.sh - KHÔNG chạy mọi file .sh.
     #
     # Trước đây dùng -name "*.sh" nên mọi script phụ nằm trong thư mục mod đều
-    # bị thực thi trên máy build. Đã xảy ra thật với ZygiskStack: files/ chứa
-    # install.sh và bugos-zygisk.sh (script để chạy TRÊN ĐIỆN THOẠI), dispatcher
-    # gọi chúng trên runner Linux -> exec >>/data/local/tmp thất bại, install.sh
-    # đi tìm ksud rồi exit 1. Build vẫn xong nhưng log đầy cảnh báo sai, và số
-    # "mod" bị đếm thừa (8 thay vì 6).
+    # bị thực thi trên máy build. Đã xảy ra thật: một mod từng chứa files/
+    # install.sh và một script .sh chỉ để chạy TRÊN ĐIỆN THOẠI, dispatcher gọi
+    # chúng trên runner Linux -> exec >>/data/local/tmp thất bại, install.sh đi
+    # tìm ksud rồi exit 1. Build vẫn xong nhưng log đầy cảnh báo sai, và số
+    # "mod" bị đếm thừa.
     #
     # update.sh là quy ước đã ghi trong insfile.sh/insupdate.sh, nên siết lại
     # đúng theo quy ước đó là an toàn: không mod nào khác dùng tên khác.

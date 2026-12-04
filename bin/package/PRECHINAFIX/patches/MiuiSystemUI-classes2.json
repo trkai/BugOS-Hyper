@@ -2291,15 +2291,5 @@
     ".end method"
    ]
   }
- },
- "com/android/systemui/statusbar/notification/row/RowContentBindStage.smali": {
-  "subs": [
-   {
-    "method": "requestRebind(Lcom/android/systemui/statusbar/notification/collection/NotificationEntry;Lcom/android/systemui/statusbar/notification/row/NotifBindPipeline$BindCallback;)Landroidx/core/os/CancellationSignal;",
-    "from": "if-eqz v4, :cond_18e",
-    "to": "goto :cond_18e",
-    "count": 1
-   }
-  ]
  }
 }
