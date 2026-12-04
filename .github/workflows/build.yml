@@ -103,10 +103,16 @@ jobs:
         continue-on-error: true
         env:
           RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+          GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
+          GDRIVE_TEAM_DRIVE: ${{ secrets.GDRIVE_TEAM_DRIVE }}
           GDRIVE_DIR: ${{ secrets.GDRIVE_DIR }}
         run: |
-          if [ -z "$RCLONE_CONF" ]; then
-            echo "Chưa cấu hình RCLONE_CONF -> bỏ qua Google Drive"
+          # Hai cách xác thực, ưu tiên service account:
+          #   GDRIVE_SA_JSON     nội dung file JSON của service account
+          #   RCLONE_CONF        OAuth user token (cách cũ, hay bị 429 theo IP)
+          # Có SA thì bỏ qua RCLONE_CONF hoàn toàn - không trộn hai nguồn.
+          if [ -z "$GDRIVE_SA_JSON" ] && [ -z "$RCLONE_CONF" ]; then
+            echo "Chưa cấu hình GDRIVE_SA_JSON lẫn RCLONE_CONF -> bỏ qua Google Drive"
             # exit 1 co chu: keep outcome=failure de step Gofile (outcome != success) chay.
             exit 1
           fi
@@ -140,10 +146,41 @@ jobs:
           # $RUNNER_TEMP chắc chắn ghi được, và --config giữ đường dẫn tường minh.
           RCLONE_CFG="$RUNNER_TEMP/rclone.conf"
           rm -f "$RCLONE_CFG"
-          printf '%s\n' "$RCLONE_CONF" > "$RCLONE_CFG" || {
-            echo "::warning::Không ghi được $RCLONE_CFG -> nhường cho Gofile"
-            exit 1
-          }
+
+          if [ -n "$GDRIVE_SA_JSON" ]; then
+            # rclone không nhận JSON qua biến môi trường, phải có file thật.
+            SA_FILE="$RUNNER_TEMP/gdrive-sa.json"
+            printf '%s\n' "$GDRIVE_SA_JSON" > "$SA_FILE" || {
+              echo "::warning::Không ghi được $SA_FILE -> nhường cho Gofile"
+              exit 1
+            }
+            chmod 600 "$SA_FILE"
+
+            # Dựng config tối thiểu thay vì sửa RCLONE_CONF: remote luôn tên
+            # "gdrive" để $GDRIVE_DIR (mặc định gdrive:BugOS) không phụ thuộc
+            # vào việc secret cũ đặt tên gì.
+            #
+            # team_drive BẮT BUỘC nếu dùng Shared Drive. Service account không
+            # có quota riêng: đẩy vào My Drive của tài khoản cá nhân sẽ chết với
+            # "Service Accounts do not have storage quota". Shared Drive thì có
+            # quota của tổ chức nên chạy được.
+            {
+              echo "[gdrive]"
+              echo "type = drive"
+              echo "scope = drive"
+              echo "service_account_file = $SA_FILE"
+              if [ -n "$GDRIVE_TEAM_DRIVE" ]; then
+                echo "team_drive = $GDRIVE_TEAM_DRIVE"
+              fi
+            } > "$RCLONE_CFG"
+            echo "Xác thực: service account${GDRIVE_TEAM_DRIVE:+ + shared drive $GDRIVE_TEAM_DRIVE}"
+          else
+            printf '%s\n' "$RCLONE_CONF" > "$RCLONE_CFG" || {
+              echo "::warning::Không ghi được $RCLONE_CFG -> nhường cho Gofile"
+              exit 1
+            }
+            echo "Xác thực: OAuth (RCLONE_CONF)"
+          fi
           chmod 600 "$RCLONE_CFG"
 
           # --- Kiểm tra đường tới Drive TRƯỚC khi đẩy 3.8 GB ------------------
