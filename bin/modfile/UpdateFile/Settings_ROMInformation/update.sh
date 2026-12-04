@@ -37,6 +37,28 @@ repS="python3 $WORK_DIR/bin/strRep.py"
 SRC_DIR="$WORK_DIR/bin/modfile/UpdateFile/Settings_ROMInformation"
 WORK_ROOT="$WORK_DIR/.settings_patch"
 
+# In log của APKEditor khi build hỏng.
+#
+# Dòng lỗi THẬT nằm ở GIỮA log: đầu là các bước quét/framework, cuối là stack
+# "at com.reandroid...". Bản trước chỉ in head/tail nên log OS3 04/12 chỉ hiện
+# "Failed to build smali" mà không nói file nào - mất thêm một vòng build 2 giờ
+# mới biết. Log này ngắn nên in hết.
+#
+# Lưu ý: grep phải KHÔNG phân biệt hoa/thường. APKEditor in lỗi dạng "ERROR:"
+# hoa, còn mẫu cũ chỉ bắt "Error"/"error:" nên bỏ sót đúng dòng cần đọc.
+dump_apke_log() {
+    local f="$1" n
+    [ -f "$f" ] || return 0
+    n=$(wc -l < "$f" 2>/dev/null | tr -d ' \r\n')
+    if [ "${n:-0}" -le 200 ]; then
+        cat "$f"
+    else
+        grep -inE 'exception|error|\.smali' "$f" | head -n 40
+        echo "   ... (log dài, chỉ in dòng lỗi + 10 dòng cuối) ..."
+        tail -n 10 "$f"
+    fi
+}
+
 # ===========================================================================
 # 1. build.prop branding / OS version
 # ===========================================================================
@@ -923,20 +945,13 @@ PYEOF
             rm -f "$work/new.apk"
             if ! $APKEDITOR b -f -i "$out" -o "$work/new.apk" > "$work/build.log" 2>&1 || [ ! -s "$work/new.apk" ]; then
                 warn "Settings: Rebuild FAILED (cả PNG lẫn vector) - giữ APK gốc"
-                # APKEditor in thông điệp lỗi ở ĐẦU build.log rồi mới tới stack;
-                # tail chỉ lấy được các dòng "at com.reandroid..." vô nghĩa.
-                grep -m 3 -E "Exception|Error|error:|Caused by" "$work/build.log" 2>/dev/null
-                head -n 12 "$work/build.log" 2>/dev/null
-                tail -n 5 "$work/build.log" 2>/dev/null
+                dump_apke_log "$work/build.log"
                 return 1
             fi
             mods "Settings: Rebuild lại bằng vector OK"
         else
             warn "Settings: Rebuild FAILED - giữ APK gốc"
-            # Xem chú thích ở nhánh trên: thông điệp thật nằm ở đầu log.
-            grep -m 3 -E "Exception|Error|error:|Caused by" "$work/build.log" 2>/dev/null
-            head -n 12 "$work/build.log" 2>/dev/null
-            tail -n 5 "$work/build.log" 2>/dev/null
+            dump_apke_log "$work/build.log"
             return 1
         fi
     fi
