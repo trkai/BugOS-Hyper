@@ -53,6 +53,10 @@ echo   Đã đọc và đồng ý? Nhấn phím bất kỳ để tiếp tục.
 echo   (Đóng cửa sổ nếu chưa sẵn sàng.)
 pause >nul 2>&1
 
+rem Xoa man hinh sau khi da doc canh bao: danh sach 5 dong khong con dung nua,
+rem va buoc tiep theo bat dau tren man hinh sach.
+cls
+
 echo.
 echo   ▸ CHỌN CHẾ ĐỘ FLASH  /  FLASH MODE
 echo(!BAR!

@@ -108,6 +108,10 @@ say "  5. Kiểm tra kỹ bản ROM phải đúng model thiết bị."
 say ""
 say "Đã đọc và đồng ý? Nhấn Enter để tiếp tục (đóng terminal nếu chưa)."
 read -r -p "" _
+# Xoa man hinh sau khi da doc canh bao: danh sach 5 dong khong con dung
+# nua, va buoc tiep theo bat dau tren man hinh sach. Chi clear khi stdout
+# la terminal - neu dang pipe ra file thi clear chi ghi escape code rac.
+[ -t 1 ] && clear
 
 section "CHỌN CHẾ ĐỘ FLASH  /  FLASH MODE"
 say "  [Y] Xóa sạch dữ liệu  - Clean flash  (format userdata)"
