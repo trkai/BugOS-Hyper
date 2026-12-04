@@ -105,43 +105,59 @@ command -v python3 >/dev/null || { warn_msg "không có python3 - bỏ qua"; exi
 # ---------------------------------------------------------------------------
 smali_with_retry() {
     local src="$1" out="$2" log="$3" pj="$4"
-    if java -jar "$SMALI_JAR" a --api 37 "$src" -o "$out" >"$log" 2>&1; then
-        return 0
-    fi
+    local attempt=0 max=12 cls f bak
 
-    local cls
-    cls=$(grep -o 'method L[^;]*;' "$log" 2>/dev/null | head -n 1 | sed 's/^method L//; s/;$//')
-    [ -n "$cls" ] || return 1
-
-    local f="$src/$cls.smali"
-    [ -f "$f" ] || return 1
-
-    # Lần 1: bỏ DEBUG INFO của đúng class đó.
+    # VÒNG LẶP, không phải một lần thử.
     #
-    # Lỗi thật gặp trên OS4.0.7.0 là "Exception occurred while writing
-    # code_item ... at DexWriter.writeDebugAndCodeItems" - tức là phần debug
-    # (.line/.local/.param) không ghi được, còn mã máy thì bình thường. Bỏ
-    # debug info là đủ, và class được GIỮ LẠI (chỉ mất số dòng nếu có crash).
-    # Xoá cả class như bản trước là quá tay.
-    local bak="$f.dbg"
-    cp -f "$f" "$bak" 2>/dev/null
-    sed -i -E '/^[[:space:]]*\.(line|local|end local|restart local|param|end param|prologue|epilogue|source)([[:space:]]|$)/d' "$f"
-    if java -jar "$SMALI_JAR" a --api 37 "$src" -o "$out" >"$log" 2>&1; then
-        warn_msg "  bỏ debug info của $cls - lắp lại được, class vẫn giữ"
-        rm -f "$bak"
-        return 0
-    fi
+    # Trên OS4.0.7.0 không chỉ một class hỏng: platform/test/motion/... có cả
+    # MotionTestValueKey, MotionTestValueKt, có thể còn nữa. Bản trước sửa một
+    # class rồi lắp lại một lần, nên mỗi lần build chỉ đẩy được thêm một class
+    # và lại hỏng - mỗi vòng tốn 40 phút.
+    #
+    # Mỗi vòng: đọc class trong thông điệp lỗi, xử lý, lắp lại. Tối đa 12 vòng
+    # để không treo build nếu dex hỏng vì lý do khác.
+    while :; do
+        if java -jar "$SMALI_JAR" a --api 37 "$src" -o "$out" >"$log" 2>&1; then
+            return 0
+        fi
 
-    # Lần 2: vẫn hỏng thì mới bỏ hẳn class - và không bỏ class nằm trong bảng
-    # patch, vì mất patch còn tệ hơn hỏng dex.
-    if [ -f "$pj" ] && grep -q "\"${cls}\.smali\"" "$pj" 2>/dev/null; then
-        warn_msg "  class lỗi '$cls' nằm trong bảng patch - không xoá, dừng"
-        [ -f "$bak" ] && mv -f "$bak" "$f"
-        return 1
-    fi
-    warn_msg "  bỏ class smali không ghi được: $cls"
-    rm -f "$f" "$bak"
-    java -jar "$SMALI_JAR" a --api 37 "$src" -o "$out" >"$log" 2>&1
+        attempt=$((attempt + 1))
+        [ "$attempt" -le "$max" ] || {
+            warn_msg "  đã thử $max lần vẫn hỏng - dừng"
+            return 1
+        }
+
+        cls=$(grep -o 'method L[^;]*;' "$log" 2>/dev/null | head -n 1 | sed 's/^method L//; s/;$//')
+        [ -n "$cls" ] || return 1
+
+        f="$src/$cls.smali"
+        [ -f "$f" ] || return 1
+
+        # Vòng đầu: thử bỏ DEBUG INFO (rẻ hơn về thiệt hại - giữ được class).
+        # Lỗi ghi ở DexWriter.writeDebugAndCodeItems nên có lúc chỉ cần thế.
+        # Không thử lại cách này ở các vòng sau: đã chứng minh không đủ, thử
+        # nữa chỉ tốn 6 giây mỗi vòng.
+        if [ "$attempt" -eq 1 ]; then
+            bak="$f.dbg"
+            cp -f "$f" "$bak" 2>/dev/null
+            sed -i -E '/^[[:space:]]*\.(line|local|end local|restart local|param|end param|prologue|epilogue|source)([[:space:]]|$)/d' "$f"
+            if java -jar "$SMALI_JAR" a --api 37 "$src" -o "$out" >"$log" 2>&1; then
+                warn_msg "  bỏ debug info của $cls - lắp lại được, class vẫn giữ"
+                rm -f "$bak"
+                return 0
+            fi
+            mv -f "$bak" "$f" 2>/dev/null
+        fi
+
+        # Không bỏ class nằm trong bảng patch - mất patch còn tệ hơn hỏng dex.
+        if [ -f "$pj" ] && grep -q "\"${cls}\.smali\"" "$pj" 2>/dev/null; then
+            warn_msg "  class lỗi '$cls' nằm trong bảng patch - không xoá, dừng"
+            return 1
+        fi
+
+        warn_msg "  bỏ class smali không ghi được: $cls"
+        rm -f "$f"
+    done
 }
 
 # ---------------------------------------------------------------------------
