@@ -1,70 +1,46 @@
-# Changelog
+BugOS 1.1 - UNOFFICIAL | Android 17 | REDMI K90
+Maintainer: @<your_telegram>
 
-HyperOS 4 / Android 17 (China base). Verified on `annibale`, `OS4.0.7.0.XPKCNXM`.
+Build Info:
+• Device: annibale
+• Base: HyperOS 4.0.7.0.XPKCNXM (China)
+• Variant: user
+• Type: release
+• Release: 1.1
+• Build Date: 05-12-2026
+• Size: X.XX GB
 
-## System
+Changelog:
+• Pre-rooted with SukiSU Ultra, manager installs on first boot
+• OxygenOS-style Settings, redesigned My Device page
+• BugOS logo and OS version row in Settings
+• Bootloader reports locked
+• "Assisted GPS" toggle restored
+• Google services entry visible on China ROM
+• Notification delay fixed, FCM wake fix baked into services.jar
+• Per-app notification whitelist, Greezer disabled
+• Blur for media island and media notification
+• Screenshot restriction removed
+• Power menu opens instantly (China delay removed)
+• Older APK versions can be installed
+• 3 performance profiles via bugos-perf
+• FPS cap removed, 120Hz / 90Hz / 1Hz + SmartFPS unlocked
+• Advanced texture, MEMC and GameTurbo unlocked
+• Low-RAM limits removed, Memory Extension kept on
+• Weather and Gallery replaced, Xiaomi market can self-update
+• 62 languages, HyperOS fonts
+• LunarisDolby for audio
+• BugOS v6 boot animation
+• China apps debloated
+• Activation gate with one-time flash tickets, encrypted images
+• Removed: Zygisk stack, HyperIsland, Fake Lock
 
-- SukiSU Ultra pre-patched into `boot.img`, manager installed on first boot
-- APK signature check bypassed in `framework.jar` + `services.jar` — patched APKs install without re-signing
-- Screenshot restriction removed
-- Power menu delay removed (China build treated as global)
-- Device policy version check bypassed — older APKs install
-- Broadcast block removed — no more delayed notifications
-- Tracking hosts blocked via `/system/etc/hosts`
+Notes:
+> • Clean flash if you face issues.
+> • If you flashed the patched Settings build, run `pm uninstall com.android.settings` before flashing this one.
+> • Please report any bugs you find.
 
-## Settings
-
-- OxygenOS-style layout (13 classes + 4 methods)
-- My Device: two horizontal cards, 20px gutter, params card hidden on main page
-- Device info card shows storage, OS version and XMS version
-- BugOS logo replaces the HyperOS wordmark, tinted per light/dark
-- OS version row shows `BugOS 1.1 | OS4.0.7.0…`
-- Bootloader reports locked
-- "Assisted GPS" toggle restored
-- Google services entry shown on China ROM
-- Setup Wizard: all three recents styles
-
-## Notifications
-
-- `FcmWakeFilter` baked into `services.jar`
-- GMS exempted from PowerKeeper, firewall broken again on every boot
-- Per-app FCM whitelist, Greezer disabled
-- SystemUI whitelist patched through dex
-- Blur for media island and media notification
-
-## Performance
-
-- `/system/bin/bugos-perf` with 3 profiles
-- PowerKeeper FPS cap and battery-saver CPU bit removed
-- 120Hz / 90Hz / 1Hz + SmartFPS added to `device_features`
-- Advanced texture (blur), MEMC and GameTurbo animation unlocked
-- Low-RAM thresholds zeroed, GPU/CPU level forced to 4
-- Memory Extension no longer disabled
-
-## Apps
-
-- Weather and Gallery replaced
-- Xiaomi market given `INSTALL_PACKAGES` so store updates install
-- 62 multilang overlays, HyperOS fonts
-- LunarisDolby for audio
-- BugOS v6 boot animation
-- China apps debloated, ROM launcher kept
-
-## Activation
-
-- Manual serial registration, one-time flash tickets
-- Image encryption
-- Recovery streaming
-- Installer cleans images in background, aborts before wiping on a failed partition
-
-## Removed
-
-- Zygisk stack (ZygiskNext + Vector + TrickyStore), HyperIsland
-- Fake Lock, GMS APEX swap, `gpsfix` mod, `MIUIThemeManager` patch
-- KernelSU Next, Kaorios Toolbox, Toolbox inside Settings
-- MIUI fonts, GApps mod, ThemeManager mod
-
-## Known
-
-- Maps blue dot sometimes missing — GMS location filter, not the ROM
-- Indoors positioning uses cell / Wi-Fi, not satellites
+Credits & Thanks:
+• Kashi for the mods
+• SukiSU Ultra, CorePatch, LunarisDolby upstream
+• Testers and everyone who reported issues
