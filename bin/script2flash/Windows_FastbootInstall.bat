@@ -251,31 +251,36 @@ rem mot phan vung loi van di tiep den "erase userdata" -> mat du lieu nguoi dung
 rem ma khong co ROM bu.
 set "FLASH_FAIL=0"
 set "FAIL_LIST="
+
+rem Danh sach phan vung CO THAT tren may, lay MOT lan truoc khi flash.
+rem
+rem Vi sao can: khong phai image nao trong ROM cung co phan vung tuong ung.
+rem annibale khong co "cust" (Xiaomi bo tu dong may moi) va khong co
+rem "mi_product_a/b" (chi co tren may dung mi_product). Truoc day fastboot
+rem tra loi "partition not found", installer dem do la flash that bai roi
+rem dung lai truoc khi xoa du lieu - du moi phan vung khac da flash xong.
+rem
+rem Khong doc duoc danh sach (fastbootd, may la) thi PARTS_OK=0 va installer
+rem giu hanh vi cu: coi moi loi la loi that, khong am tham bo qua.
+if not defined TEMP set "TEMP=%~dp0"
+set "PARTS_FILE=%TEMP%\bugos_parts.txt"
+set "PARTS_OK=0"
+!FASTBOOT! getvar all 2>&1 | findstr /C:"partition-size:" > "!PARTS_FILE!" 2>nul
+if exist "!PARTS_FILE!" for %%A in ("!PARTS_FILE!") do if not "%%~zA"=="0" set "PARTS_OK=1"
+
 for %%F in ("images\*") do if /I not "%%~xF"==".enc" (
     set "PART=%%~nF"
     set "URL=%%F"
-    if /I "!PART!"=="cust" (
-        !FASTBOOT! flash cust "!URL!" >nul 2>&1
-        if errorlevel 1 (call :FLASH_BAD cust) else (echo    - cust  [ok])
-    ) else if /I "!PART!"=="preloader_raw" (
-        set "PLFAIL=0"
-        !FASTBOOT! flash preloader_a "!URL!" >nul 2>&1
-        if errorlevel 1 set "PLFAIL=1"
-        !FASTBOOT! flash preloader_b "!URL!" >nul 2>&1
-        if errorlevel 1 set "PLFAIL=1"
-        !FASTBOOT! flash preloader1 "!URL!" >nul 2>&1
-        if errorlevel 1 set "PLFAIL=1"
-        !FASTBOOT! flash preloader2 "!URL!" >nul 2>&1
-        if errorlevel 1 set "PLFAIL=1"
-        if "!PLFAIL!"=="1" (call :FLASH_BAD preloader) else (echo    - preloader a/b/1/2  [ok])
+    if /I "!PART!"=="preloader_raw" (
+        call :FLASH_ONE preloader_a "!URL!" 1
+        call :FLASH_ONE preloader_b "!URL!" 1
+        call :FLASH_ONE preloader1 "!URL!" 1
+        call :FLASH_ONE preloader2 "!URL!" 1
     ) else if "!FLASH_MODE!"=="AB" (
-        !FASTBOOT! flash !PART!_a "!URL!"
-        if errorlevel 1 call :FLASH_BAD !PART!_a
-        !FASTBOOT! flash !PART!_b "!URL!"
-        if errorlevel 1 call :FLASH_BAD !PART!_b
+        call :FLASH_ONE !PART!_a "!URL!" 0
+        call :FLASH_ONE !PART!_b "!URL!" 0
     ) else (
-        !FASTBOOT! flash !PART! "!URL!"
-        if errorlevel 1 call :FLASH_BAD !PART!
+        call :FLASH_ONE !PART! "!URL!" 0
     )
 )
 
@@ -298,6 +303,7 @@ if not "!FLASH_FAIL!"=="0" (
     echo       KHONG xoa du lieu nguoi dung, KHONG reboot.
     echo       Kiem tra cap USB va dung luong may roi chay lai installer.
     echo       File image van con trong thu muc nay de flash lai.
+    del /q "!PARTS_FILE!" >nul 2>&1
     pause
     exit /b 1
 )
@@ -323,14 +329,40 @@ rem nen o day chi con reboot.
 !FASTBOOT! reboot
 echo(!BAR!
 title Classic ROM Installer - Done
+del /q "!PARTS_FILE!" >nul 2>&1
 call :CLEANUP_IMAGES
 pause
 endlocal
 exit /b 0
 
 rem ---------------------------------------------------------------------------
-rem Ghi nhan mot phan vung flash that bai. %1 = ten phan vung.
+rem Kiem tra phan vung co ton tai tren may. %1 = ten phan vung.
 rem ---------------------------------------------------------------------------
+:PART_EXISTS
+rem %1 = ten phan vung. errorlevel 0 = CO (hoac khong kiem tra duoc).
+rem Khong kiem tra duoc thi tra ve 0 de giu hanh vi cu: loi that van bao loi.
+if "!PARTS_OK!"=="0" exit /b 0
+findstr /I /C:"partition-size:%~1:" "!PARTS_FILE!" >nul 2>&1
+if errorlevel 1 exit /b 1
+exit /b 0
+
+:FLASH_ONE
+rem %1 = ten phan vung, %2 = file image, %3 = 1 neu an output
+call :PART_EXISTS %1
+if errorlevel 1 (
+    echo    - %1  [may khong co - bo qua]
+    exit /b 0
+)
+if "%~3"=="1" (
+    !FASTBOOT! flash %1 %2 >nul 2>&1
+    set "RC=!ERRORLEVEL!"
+) else (
+    !FASTBOOT! flash %1 %2
+    set "RC=!ERRORLEVEL!"
+)
+if not "!RC!"=="0" (call :FLASH_BAD %1) else (echo    - %1  [ok])
+exit /b 0
+
 :FLASH_BAD
 set /a FLASH_FAIL+=1
 set "FAIL_LIST=!FAIL_LIST! %~1"

@@ -257,6 +257,25 @@ section "FLASH ROM"
 FLASH_FAIL=0
 FAIL_LIST=""
 
+# Danh sách phân vùng CÓ THẬT trên máy, lấy MỘT lần trước khi flash.
+#
+# Vì sao cần: không phải image nào trong ROM cũng có phân vùng tương ứng.
+# annibale không có "cust" (Xiaomi bỏ từ dòng máy mới) và không có
+# "mi_product_a/b" (chỉ có trên máy dùng mi_product). Trước đây fastboot trả
+# lời "partition not found", installer đếm đó là flash thất bại rồi dừng lại
+# trước khi xoá dữ liệu — dù mọi phân vùng khác đã flash xong.
+#
+# Không đọc được danh sách (fastbootd, máy lạ) thì để file rỗng và part_exists
+# trả về "có", tức installer giữ hành vi cũ: mọi lỗi vẫn là lỗi thật, không
+# âm thầm bỏ qua một phân vùng hỏng.
+PARTS_FILE="${TMPDIR:-/tmp}/bugos_parts.$$"
+$FASTBOOT getvar all 2>&1 | grep -o 'partition-size:[^:]*' | cut -d: -f2 | sort -u > "$PARTS_FILE" 2>/dev/null
+
+part_exists() {
+    [ -s "$PARTS_FILE" ] || return 0
+    grep -qx "$1" "$PARTS_FILE"
+}
+
 # flash_one <ten-hien-thi> <q|v> <lenh...>
 #   q = an output (phan vung phu), v = hien output (phan vung chinh)
 #
@@ -266,6 +285,10 @@ FAIL_LIST=""
 flash_one() {
     local label="$1" quiet="$2" rc
     shift 2
+    if ! part_exists "$label"; then
+        say "- $label  [máy không có - bỏ qua]"
+        return 0
+    fi
     if [ "$quiet" = "q" ]; then
         "$@" >/dev/null 2>&1
     else
@@ -329,6 +352,7 @@ if [ "$FLASH_FAIL" -ne 0 ]; then
     say "KHÔNG xoá dữ liệu người dùng, KHÔNG reboot."
     say "Kiểm tra cáp USB và dung lượng máy rồi chạy lại installer."
     say "File image vẫn còn trong thư mục này để flash lại."
+    rm -f "$PARTS_FILE"
     exit 1
 fi
 
@@ -348,6 +372,7 @@ fi
 
 # Luot da duoc tru truoc khi flash, nen o day chi con reboot.
 $FASTBOOT reboot
+rm -f "$PARTS_FILE"
 if [ "$IMG_DECRYPTED" = "1" ]; then
     say "File ảnh tạm sẽ được dọn ở tiến trình nền - không cần chờ."
 fi
