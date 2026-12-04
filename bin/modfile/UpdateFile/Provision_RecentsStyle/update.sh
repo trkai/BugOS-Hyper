@@ -132,6 +132,7 @@ def patch_method(text, name, insn):
 
 changed_any = False
 report = []
+status = {}          # ten ham -> tap trang thai da gap (de kiem tra phu sau khi chay)
 
 def nop_stacked_removal(text):
     """Bo lenh removeView(o Xep chong) neu trong ham chi co dung mot lenh do."""
@@ -144,6 +145,8 @@ def nop_stacked_removal(text):
     if len(hits) != 1:
         return text, "bo-qua(%d)" % len(hits)
     return text[:m.start(2)] + body.replace(hits[0], "    nop") + text[m.end(2):], "da-nop"
+
+dirty = []           # (Path, noi dung moi) - chi ghi khi da chac du ca hai ham
 
 for path in sys.argv[1:]:
     p = Path(path)
@@ -159,6 +162,7 @@ for path in sys.argv[1:]:
             continue
         s, st = patch_method(s, name, insn)
         report.append("%s:%s=%s" % (p.name, name, st))
+        status.setdefault(name, set()).add(st)
         if st == "da-vá":
             changed_any = True
     s, st = nop_stacked_removal(s)
@@ -167,9 +171,29 @@ for path in sys.argv[1:]:
         if st == "da-nop":
             changed_any = True
     if s != orig:
-        p.write_text(s)
+        dirty.append((p, s))
 
 print("; ".join(report))
+
+# Bản vá chỉ đúng khi CẢ HAI hàm đều được thay thân:
+#   nums = 3  mà isSupportStackedLayout() vẫn false  -> ô thứ 3 hiện ra nhưng
+#                                                      bố cục vẫn chia cho 2
+#   nums = 2  mà isSupportStackedLayout() bị ép true  -> ô thứ 3 hiện ra
+#                                                      nhưng Utils vẫn trả 2
+# Nên nếu một hàm biến mất khỏi ROM nền (không file nào khai báo nữa) thì phải
+# báo ra, không được lặng lẽ bỏ qua như trước - bỏ qua là cách một hồi quy
+# chui qua cửa mà log vẫn xanh.
+missing = [n for n, _ in FORCE
+           if not (status.get(n, set()) & {"da-vá", "da-roi"})]
+if missing:
+    # Chưa ghi file nào: cây smali còn nguyên, không để lại bản vá dở dang
+    # trong trường hợp script sau này đổi ý mà vẫn đóng gói.
+    print("THIEU: " + ",".join(missing))
+    sys.exit(2)
+
+for p, s in dirty:
+    p.write_text(s)
+
 sys.exit(0 if changed_any else 1)
 PYEOF
 
@@ -186,7 +210,14 @@ S=$(grep -rls --include="*.smali" -E "\.method[[:space:]].*isSupportStackedLayou
 # shellcheck disable=SC2086
 PATCHMSG=$(python3 "$TMP/patch_provision.py" $TARGETS 2>&1)
 PYRC=$?
+# "THIEU: ..." là cảnh báo cho máy đọc, không phải nội dung log.
+MISSING=$(printf '%s\n' "$PATCHMSG" | sed -n 's/^THIEU: //p' | head -n1)
+PATCHMSG=$(printf '%s\n' "$PATCHMSG" | sed '/^THIEU: /d')
 mods "Provision: $PATCHMSG"
+if [ -n "$MISSING" ]; then
+    warn "Provision: ROM nền không còn khai báo $MISSING - giữ nguyên APK gốc (vá nửa vời sẽ chia sai bố cục 3 ô)"
+    exit 0
+fi
 if [ "$PYRC" -ne 0 ]; then
     warn "Provision: không thay được thân hàm nào - giữ nguyên APK gốc"
     exit 0
