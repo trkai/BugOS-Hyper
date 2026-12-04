@@ -117,6 +117,15 @@ jobs:
             exit 1
           fi
 
+          # Service account KHÔNG có quota Drive riêng. Thiếu team_drive nghĩa là
+          # đích nằm trong My Drive của một tài khoản cá nhân, và Google sẽ từ
+          # chối bằng "Service Accounts do not have storage quota". Chặn ngay ở
+          # đây thay vì để rclone đẩy 3.8 GB rồi mới chết.
+          if [ -n "$GDRIVE_SA_JSON" ] && [ -z "$GDRIVE_TEAM_DRIVE" ]; then
+            echo "::warning::Có GDRIVE_SA_JSON nhưng thiếu GDRIVE_TEAM_DRIVE - SA không có quota Drive riêng, bỏ qua Drive"
+            exit 1
+          fi
+
           ROM_ZIP_PATH="out/$(cat bin/ddevice/output_zip.txt)"
           if [ ! -f "$ROM_ZIP_PATH" ]; then
             echo "Không thấy file ROM: $ROM_ZIP_PATH"
