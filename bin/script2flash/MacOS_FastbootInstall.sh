@@ -20,7 +20,7 @@ say()     { printf '  %s\n' "$*"; }
 ok()      { printf '  %s✓%s  %s\n' "$C_GREEN" "$C_OFF" "$*"; }
 warn()    { printf '  %s!%s  %s\n' "$C_YELLOW" "$C_OFF" "$*"; }
 err()     { printf '  %s✗%s  %s\n' "$C_RED" "$C_OFF" "$*"; }
-section() { printf '\n  %s▸ %s%s\n  %s%s%s\n' "$C_CYAN" "$*" "$C_OFF" "$C_DIM" "$RULE" "$C_OFF"; }
+section() { printf '\n  %s▸ %s%s\n  %s%s%s\n\n' "$C_CYAN" "$*" "$C_OFF" "$C_DIM" "$RULE" "$C_OFF"; }
 
 FASTBOOT=""
 ZSTD=""

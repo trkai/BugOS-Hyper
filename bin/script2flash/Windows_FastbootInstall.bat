@@ -43,33 +43,35 @@ echo(!BAR!
 echo.
 echo   [i] Đọc kỹ trước khi flash  /  Read before flashing
 echo.
-echo    1. Cần bootloader ĐÃ MỞ KHÓA. Nếu chưa, đóng cửa sổ này ngay.
-echo    2. Chọn sai sẽ MẤT TOÀN BỘ DỮ LIỆU. Hãy chắc chắn.
-echo    3. ROM MIỄN PHÍ. Nếu thấy ai bán / thu tiền cài, liên hệ Admin.
-echo    4. Không chịu trách nhiệm nếu máy brick hoặc mất dữ liệu.
-echo    5. Kiểm tra kỹ bản ROM phải đúng model thiết bị.
+echo   1. Cần bootloader ĐÃ MỞ KHÓA. Nếu chưa, đóng cửa sổ này ngay.
+echo   2. Chọn sai sẽ MẤT TOÀN BỘ DỮ LIỆU. Hãy chắc chắn.
+echo   3. ROM MIỄN PHÍ. Nếu thấy ai bán / thu tiền cài, liên hệ Admin.
+echo   4. Không chịu trách nhiệm nếu máy brick hoặc mất dữ liệu.
+echo   5. Kiểm tra kỹ bản ROM phải đúng model thiết bị.
 echo.
 echo   Đã đọc và đồng ý? Nhấn phím bất kỳ để tiếp tục.
 echo   (Đóng cửa sổ nếu chưa sẵn sàng.)
 pause >nul 2>&1
 
-echo(!BAR!
-echo   ▸ CHỌN CHẾ ĐỘ FLASH  /  FLASH MODE
 echo.
-echo    [Y] Xóa sạch dữ liệu  - Clean flash  (format userdata)
-echo    [N] Giữ lại dữ liệu   - Dirty flash  (keep data)
+echo   ▸ CHỌN CHẾ ĐỘ FLASH  /  FLASH MODE
 echo(!BAR!
+echo.
+echo   [Y] Xóa sạch dữ liệu  - Clean flash  (format userdata)
+echo   [N] Giữ lại dữ liệu   - Dirty flash  (keep data)
+echo.
 set "CHOICE="
-set /p "CHOICE=   Nhập lựa chọn [Y/N]: "
+set /p "CHOICE=  Nhập lựa chọn [Y/N]: "
 if /I "!CHOICE!"=="y" (set "CHOICE=y") else (set "CHOICE=n")
-echo    -^> Chế độ đã chọn: !CHOICE!
+echo   -^> Chế độ đã chọn: !CHOICE!
 
-echo(!BAR!
+echo.
 echo   ▸ KIỂM TRA THIẾT BỊ  /  DEVICE CHECK
+echo(!BAR!
 echo.
 echo   Đưa thiết bị vào FASTBOOT MODE.
 echo   Nếu không nhận, cài driver rồi chạy lại.
-echo(!BAR!
+echo.
 title Classic ROM Installer - Device check
 
 if not exist "%DEVICE_FILE%" (
@@ -106,7 +108,7 @@ echo(!DEVICE_REAL! | findstr /b /c:"!DEVICE_ROM!" >nul 2>&1
 if errorlevel 1 (
     color 0E
     echo   ✗ SAI MÃ THIẾT BỊ  /  DEVICE CODE MISMATCH
-    echo       Thiết bị: !DEVICE_REAL!   ^|   ROM này: !DEVICE_ROM!
+    echo      Thiết bị: !DEVICE_REAL!   ^|   ROM này: !DEVICE_ROM!
     pause
     exit /b 1
 )
@@ -166,7 +168,7 @@ if "!ACT_ON!"=="1" (
     !PSCMD! "!ACT_PS!" flash-authorize -Api "!ACT_URL!" -Serial "!SERIAL!" -BuildId "!BUILD_ID!" -Installer windows -Ticket "!ACT_TICKET!" -Pubkey "!ACT_KEY!" -StatusFile "!ACT_STATUS!" >nul
     if errorlevel 1 (
         color 0E
-        echo       Cần cấp thêm lượt trong app admin, hoặc kiểm tra kết nối mạng.
+        echo      Cần cấp thêm lượt trong app admin, hoặc kiểm tra kết nối mạng.
         pause
         exit /b 1
     )
@@ -233,18 +235,22 @@ if "!ACT_ON!"=="1" (
     )
 )
 
-echo(!BAR!
+echo.
 echo   ▸ GIẢI NÉN IMAGE  /  EXTRACTING
+echo(!BAR!
+echo.
 for %%F in (*.img.zst) do (
     set "NAME=%%~nF"
     set "NAME=!NAME:.img=!"
     del /q "!NAME!.img" >nul 2>&1
-    echo    - !NAME!
+    echo   - !NAME!
     !ZSTD! -d "%%F" -o "!NAME!.img"
 )
 
-echo(!BAR!
+echo.
 echo   ▸ FLASH ROM
+echo(!BAR!
+echo.
 title Classic ROM Installer - Flashing
 rem Dem so phan vung flash that bai. Khong kiem tra tung lenh la lo hong that:
 rem mot phan vung loi van di tiep den "erase userdata" -> mat du lieu nguoi dung
@@ -280,7 +286,7 @@ for %%F in ("images\*") do if /I not "%%~xF"==".enc" (
 )
 
 if exist "super.img" (
-    echo    - super
+    echo   - super
     !FASTBOOT! flash super super.img
     if errorlevel 1 (
         rem Giu lai super.img de flash lai, khong xoa khi that bai.
@@ -295,20 +301,22 @@ if not "!FLASH_FAIL!"=="0" (
     echo(!BAR!
     color 0E
     echo   ✗ FLASH THAT BAI: !FLASH_FAIL! phan vung loi -!FAIL_LIST!
-    echo       KHONG xoa du lieu nguoi dung, KHONG reboot.
-    echo       Kiem tra cap USB va dung luong may roi chay lai installer.
-    echo       File image van con trong thu muc nay de flash lai.
+    echo      KHONG xoa du lieu nguoi dung, KHONG reboot.
+    echo      Kiem tra cap USB va dung luong may roi chay lai installer.
+    echo      File image van con trong thu muc nay de flash lai.
     pause
     exit /b 1
 )
 
 if /I "!CHOICE!"=="y" (
-    echo(!BAR!
+    echo.
     echo   ▸ FORMAT DATA
+    echo(!BAR!
+    echo.
     !FASTBOOT! erase frp >nul 2>&1
     !FASTBOOT! erase userdata >nul 2>&1
     !FASTBOOT! erase metadata >nul 2>&1
-    echo    - frp / userdata / metadata  ✓
+    echo   - frp / userdata / metadata  ✓
 )
 
 echo(!BAR!
@@ -334,7 +342,7 @@ rem ---------------------------------------------------------------------------
 :FLASH_BAD
 set /a FLASH_FAIL+=1
 set "FAIL_LIST=!FAIL_LIST! %~1"
-echo    - %~1  [LOI]
+echo   - %~1  [LOI]
 exit /b 0
 
 rem ---------------------------------------------------------------------------
