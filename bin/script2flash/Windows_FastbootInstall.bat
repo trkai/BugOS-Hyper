@@ -35,7 +35,25 @@ set "PSCMD=powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Fi
 set "ACT_TICKET=%TEMP%\bugos-flash.ticket"
 set "ACT_IMG_KEY=%TEMP%\bugos-image.key"
 set "ACT_STATUS=%TEMP%\bugos-act.status"
-set "BAR=  ────────────────────────────────────────────────────────────────────────"
+rem Do rong duong ke: Windows Terminal thuong BO QUA "mode con: cols=92", nen
+rem khong the hardcode. Tren cua so rong 128 cot, mot duong ke 72 ky tu trong
+rem nhu bi cat cut giua man hinh. Doc do rong THAT tu console; khong doc duoc
+rem (khong co powershell.exe, hoac tra ve rac) thi dung 88.
+set /a BARLEN=88
+set "GOTW="
+for /F "usebackq delims=" %%A in (`powershell.exe -NoProfile -NonInteractive -Command "[Console]::WindowWidth" 2^>nul`) do (
+    set /a BARLEN=%%A-2 2>nul
+    set "GOTW=1"
+)
+if not defined GOTW set /a BARLEN=88
+rem Cua so hep: KEP XUONG muc toi thieu, khong duoc nhay len 88 (se rong hon cua
+rem so va tu xuong dong). Gia tri rac tu WindowWidth cung roi vao day.
+if !BARLEN! LSS 38 set /a BARLEN=38
+if !BARLEN! GTR 160 set /a BARLEN=160
+set "RULE="
+for /L %%i in (1,1,!BARLEN!) do set "RULE=!RULE!─"
+if not defined RULE set "RULE=────────────────────────────────────────────────────────────────────────"
+set "BAR=  !RULE!"
 
 echo(!BAR!
 echo   ▸ BugOS ROM Installer   ·  Windows

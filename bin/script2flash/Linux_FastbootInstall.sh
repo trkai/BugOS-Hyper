@@ -4,8 +4,17 @@
 
 cd "$(dirname "$0")" || exit 1
 
-BAR="════════════════════════════════════════════════════════════════════════"
-RULE="────────────────────────────────────────────────────────────────────────"
+# Do rong duong ke lay tu cua so THAT, khong hardcode: tren cua so rong 128
+# cot thi mot duong ke 72 ky tu trong nhu bi cat cut. Khong doc duoc (khong phai
+# terminal, hoac COLUMNS rac) thi lui ve 72.
+COLS=$(tput cols 2>/dev/null)
+case "$COLS" in
+    ''|*[!0-9]*) COLS=72 ;;
+esac
+[ "$COLS" -lt 40 ] && COLS=40
+[ "$COLS" -gt 160 ] && COLS=160
+BAR=$(printf '═%.0s' $(seq 1 $((COLS - 2))))
+RULE=$(printf '─%.0s' $(seq 1 $((COLS - 2))))
 if [ -t 1 ]; then
     C_CYAN=$'\033[96m'; C_GREEN=$'\033[92m'; C_YELLOW=$'\033[93m'; C_RED=$'\033[91m'
     C_DIM=$'\033[90m'; C_OFF=$'\033[0m'
