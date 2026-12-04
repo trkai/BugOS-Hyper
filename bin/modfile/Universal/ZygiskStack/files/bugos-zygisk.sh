@@ -31,8 +31,12 @@ fi
 
 # Chờ boot xong. KHÔNG dùng trigger `on property:sys.boot_completed=1` trong
 # file .rc: trên ROM này trigger đó không chạy (xem ghi chú ở bugos-fcm.rc).
+#
+# 600 x 2s = 20 phút: lần boot đầu sau khi flash có thể rất lâu (dex2oat toàn
+# bộ app). Bản trước để 150 (5 phút) - máy chậm là script bỏ cuộc, không cài
+# gì, và người dùng phải chờ thêm một vòng boot nữa mới có tác dụng.
 i=0
-while [ "$(getprop sys.boot_completed)" != "1" ] && [ "$i" -lt 150 ]; do
+while [ "$(getprop sys.boot_completed)" != "1" ] && [ "$i" -lt 600 ]; do
     sleep 2
     i=$((i + 1))
 done
