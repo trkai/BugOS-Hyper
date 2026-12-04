@@ -263,9 +263,18 @@ dispatch_mods() {
 
     [ -d "$dir" ] || { warn "không có thư mục $dir - bỏ qua"; return 0; }
 
-    # Đếm trước để in nhãn MỘT lần, trước khi chạy (nhãn in sau khi chạy thì log
-    # đọc rất khó hiểu), và để thư mục rỗng không in gì.
-    total=$(find "$dir" -type f -name "*.sh" | grep -v "/${me}\.sh$" | wc -l | tr -d ' ')
+    # CHỈ chạy update.sh - KHÔNG chạy mọi file .sh.
+    #
+    # Trước đây dùng -name "*.sh" nên mọi script phụ nằm trong thư mục mod đều
+    # bị thực thi trên máy build. Đã xảy ra thật với ZygiskStack: files/ chứa
+    # install.sh và bugos-zygisk.sh (script để chạy TRÊN ĐIỆN THOẠI), dispatcher
+    # gọi chúng trên runner Linux -> exec >>/data/local/tmp thất bại, install.sh
+    # đi tìm ksud rồi exit 1. Build vẫn xong nhưng log đầy cảnh báo sai, và số
+    # "mod" bị đếm thừa (8 thay vì 6).
+    #
+    # update.sh là quy ước đã ghi trong insfile.sh/insupdate.sh, nên siết lại
+    # đúng theo quy ước đó là an toàn: không mod nào khác dùng tên khác.
+    total=$(find "$dir" -type f -name "update.sh" | wc -l | tr -d ' ')
     if [ "$total" -eq 0 ]; then
         debug "không có mod nào trong $dir"
         return 0
@@ -284,7 +293,7 @@ dispatch_mods() {
             warn "mod '${script#"$dir"/}' kết thúc với lỗi (vẫn chạy tiếp)"
             failed=$((failed + 1))
         fi
-    done < <(find "$dir" -type f -name "*.sh" | sort)
+    done < <(find "$dir" -type f -name "update.sh" | sort)
 
     [ "$failed" -gt 0 ] && warn "$failed/$ran mod thất bại trong $dir"
     return 0
