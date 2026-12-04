@@ -139,15 +139,21 @@ apply_dex_patch() {
         fi
         [ -f "$tmp/dex/$d" ] || { warn_msg "$apkname: không có $d - bỏ qua"; continue; }
 
-        java -jar "$BSMALI_JAR" d --api 37 "$tmp/dex/$d" -o "$tmp/sm/$dexname" >/dev/null 2>&1 || {
-            warn_msg "$apkname/$d: baksmali lỗi"; rm -rf "$tmp"; return 1; }
+        java -jar "$BSMALI_JAR" d --api 37 "$tmp/dex/$d" -o "$tmp/sm/$dexname" >"$tmp/java.log" 2>&1 || {
+            warn_msg "$apkname/$d: baksmali lỗi"
+            _jlog=$(head -n 3 "$tmp/java.log" 2>/dev/null | tr '\n' ' ' | cut -c1-300)
+            [ -n "$_jlog" ] && warn_msg "  $_jlog"
+            rm -rf "$tmp"; return 1; }
 
         python3 "$TOOLS/apply_patches.py" "$tmp/sm/$dexname" "$pj" || {
             warn_msg "$apkname/$d: patch không áp được đủ - KHÔNG ghi đè APK"
             rm -rf "$tmp"; return 1; }
 
-        java -jar "$SMALI_JAR" a --api 37 "$tmp/sm/$dexname" -o "$tmp/dex/$d" >/dev/null 2>&1 || {
-            warn_msg "$apkname/$d: smali lại lỗi"; rm -rf "$tmp"; return 1; }
+        java -jar "$SMALI_JAR" a --api 37 "$tmp/sm/$dexname" -o "$tmp/dex/$d" >"$tmp/java.log" 2>&1 || {
+            warn_msg "$apkname/$d: smali lại lỗi"
+            _jlog=$(head -n 3 "$tmp/java.log" 2>/dev/null | tr '\n' ' ' | cut -c1-300)
+            [ -n "$_jlog" ] && warn_msg "  $_jlog"
+            rm -rf "$tmp"; return 1; }
 
         applied=$((applied + 1))
     done
@@ -194,13 +200,19 @@ apply_jar_patch() {
         pj="$PDIR/${base}-${dexname}.json"
         [ -f "$pj" ] || continue
 
-        java -jar "$BSMALI_JAR" d --api 37 "$d" -o "$tmp/sm/$dexname" >/dev/null 2>&1 || {
-            warn_msg "$name/$dexname: baksmali lỗi"; rm -rf "$tmp"; return 1; }
+        java -jar "$BSMALI_JAR" d --api 37 "$d" -o "$tmp/sm/$dexname" >"$tmp/java.log" 2>&1 || {
+            warn_msg "$name/$dexname: baksmali lỗi"
+            _jlog=$(head -n 3 "$tmp/java.log" 2>/dev/null | tr '\n' ' ' | cut -c1-300)
+            [ -n "$_jlog" ] && warn_msg "  $_jlog"
+            rm -rf "$tmp"; return 1; }
         python3 "$TOOLS/apply_patches.py" "$tmp/sm/$dexname" "$pj" || {
             warn_msg "$name/$dexname: patch không áp được đủ - KHÔNG ghi đè jar"
             rm -rf "$tmp"; return 1; }
-        java -jar "$SMALI_JAR" a --api 37 "$tmp/sm/$dexname" -o "$d" >/dev/null 2>&1 || {
-            warn_msg "$name/$dexname: smali lại lỗi"; rm -rf "$tmp"; return 1; }
+        java -jar "$SMALI_JAR" a --api 37 "$tmp/sm/$dexname" -o "$d" >"$tmp/java.log" 2>&1 || {
+            warn_msg "$name/$dexname: smali lại lỗi"
+            _jlog=$(head -n 3 "$tmp/java.log" 2>/dev/null | tr '\n' ' ' | cut -c1-300)
+            [ -n "$_jlog" ] && warn_msg "  $_jlog"
+            rm -rf "$tmp"; return 1; }
         applied=$((applied + 1))
     done
 

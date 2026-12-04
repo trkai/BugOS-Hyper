@@ -129,15 +129,21 @@ apply_target() {
         [ -f "$pj" ] || continue
         [ -f "$tmp/dex/$d" ] || { warn_msg "$tname: không có $d"; continue; }
 
-        java -jar "$BSMALI_JAR" d --api 37 "$tmp/dex/$d" -o "$tmp/sm/$dexname" >/dev/null 2>&1 || {
-            warn_msg "$tname/$d: baksmali lỗi"; rm -rf "$tmp"; return 1; }
+        java -jar "$BSMALI_JAR" d --api 37 "$tmp/dex/$d" -o "$tmp/sm/$dexname" >"$tmp/java.log" 2>&1 || {
+            warn_msg "$tname/$d: baksmali lỗi"
+            _jlog=$(head -n 3 "$tmp/java.log" 2>/dev/null | tr '\n' ' ' | cut -c1-300)
+            [ -n "$_jlog" ] && warn_msg "  $_jlog"
+            rm -rf "$tmp"; return 1; }
 
         python3 "$TOOLS/apply_patches.py" "$tmp/sm/$dexname" "$pj" || {
             warn_msg "$tname/$d: patch không áp được đủ - KHÔNG ghi đè"
             rm -rf "$tmp"; return 1; }
 
-        java -jar "$SMALI_JAR" a --api 37 "$tmp/sm/$dexname" -o "$tmp/dex/$d" >/dev/null 2>&1 || {
-            warn_msg "$tname/$d: smali lại lỗi"; rm -rf "$tmp"; return 1; }
+        java -jar "$SMALI_JAR" a --api 37 "$tmp/sm/$dexname" -o "$tmp/dex/$d" >"$tmp/java.log" 2>&1 || {
+            warn_msg "$tname/$d: smali lại lỗi"
+            _jlog=$(head -n 3 "$tmp/java.log" 2>/dev/null | tr '\n' ' ' | cut -c1-300)
+            [ -n "$_jlog" ] && warn_msg "  $_jlog"
+            rm -rf "$tmp"; return 1; }
 
         applied=$((applied + 1))
     done
