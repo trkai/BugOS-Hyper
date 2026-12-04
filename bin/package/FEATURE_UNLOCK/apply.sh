@@ -206,36 +206,86 @@ find_first() { find "$MAIN_FOLDER" -type f -name "$1" 2>/dev/null | head -n1; }
 
 # ==================== APK ====================
 T=$(find_first "ExternalStorageProvider.apk")
-[ -n "$T" ] && apply_target "$T" ExternalStorageProvider classes.dex \
-             || warn_msg "ROM không có ExternalStorageProvider.apk"
+# KHÔNG dùng `[ -n "$T" ] && apply_target ... || warn_msg`: nếu
+# apply_target trả 1 (patch không đủ) thì nhánh || cũng chạy và in
+# "ROM không có ExternalStorageProvider.apk" - sai hoàn toàn, file CÓ và đã được vá dở.
+if [ -n "$T" ]; then
+    apply_target "$T" ExternalStorageProvider classes.dex \
+        || warn_msg "ExternalStorageProvider: patch không hoàn tất - giữ file gốc"
+else
+    warn_msg "ROM không có ExternalStorageProvider.apk"
+fi
 
 T=$(find_first "PowerKeeper.apk")
-[ -n "$T" ] && apply_target "$T" PowerKeeper classes.dex \
-             || warn_msg "ROM không có PowerKeeper.apk"
+# KHÔNG dùng `[ -n "$T" ] && apply_target ... || warn_msg`: nếu
+# apply_target trả 1 (patch không đủ) thì nhánh || cũng chạy và in
+# "ROM không có PowerKeeper.apk" - sai hoàn toàn, file CÓ và đã được vá dở.
+if [ -n "$T" ]; then
+    apply_target "$T" PowerKeeper classes.dex \
+        || warn_msg "PowerKeeper: patch không hoàn tất - giữ file gốc"
+else
+    warn_msg "ROM không có PowerKeeper.apk"
+fi
 
 T=$(find_first "MIUIThemeManager.apk")
-[ -n "$T" ] && apply_target "$T" MIUIThemeManager classes2.dex classes3.dex \
-             || warn_msg "ROM không có MIUIThemeManager.apk"
+# KHÔNG dùng `[ -n "$T" ] && apply_target ... || warn_msg`: nếu
+# apply_target trả 1 (patch không đủ) thì nhánh || cũng chạy và in
+# "ROM không có MIUIThemeManager.apk" - sai hoàn toàn, file CÓ và đã được vá dở.
+if [ -n "$T" ]; then
+    apply_target "$T" MIUIThemeManager classes2.dex classes3.dex \
+        || warn_msg "MIUIThemeManager: patch không hoàn tất - giữ file gốc"
+else
+    warn_msg "ROM không có MIUIThemeManager.apk"
+fi
 
 T=$(find_first "MIUISecurityCenter.apk")
-[ -n "$T" ] && apply_target "$T" MIUISecurityCenter classes3.dex \
-             || warn_msg "ROM không có MIUISecurityCenter.apk"
+# KHÔNG dùng `[ -n "$T" ] && apply_target ... || warn_msg`: nếu
+# apply_target trả 1 (patch không đủ) thì nhánh || cũng chạy và in
+# "ROM không có MIUISecurityCenter.apk" - sai hoàn toàn, file CÓ và đã được vá dở.
+if [ -n "$T" ]; then
+    apply_target "$T" MIUISecurityCenter classes3.dex \
+        || warn_msg "MIUISecurityCenter: patch không hoàn tất - giữ file gốc"
+else
+    warn_msg "ROM không có MIUISecurityCenter.apk"
+fi
 
 T=$(find_first "Provision.apk")
-[ -n "$T" ] && apply_target "$T" Provision classes.dex \
-             || warn_msg "ROM không có Provision.apk"
+# KHÔNG dùng `[ -n "$T" ] && apply_target ... || warn_msg`: nếu
+# apply_target trả 1 (patch không đủ) thì nhánh || cũng chạy và in
+# "ROM không có Provision.apk" - sai hoàn toàn, file CÓ và đã được vá dở.
+if [ -n "$T" ]; then
+    apply_target "$T" Provision classes.dex \
+        || warn_msg "Provision: patch không hoàn tất - giữ file gốc"
+else
+    warn_msg "ROM không có Provision.apk"
+fi
 
 # ==================== JAR ====================
 T=$(find_first "miui-framework.jar")
-[ -n "$T" ] && apply_target "$T" miui-framework classes.dex \
-             || warn_msg "ROM không có miui-framework.jar"
+if [ -n "$T" ]; then
+    apply_target "$T" miui-framework classes.dex \
+        || warn_msg "miui-framework: patch không hoàn tất - giữ file gốc"
+else
+    warn_msg "ROM không có miui-framework.jar"
+fi
 
 T=$(find_first "miui-services.jar")
-[ -n "$T" ] && apply_target "$T" miui-services classes.dex \
-             || warn_msg "ROM không có miui-services.jar"
+if [ -n "$T" ]; then
+    apply_target "$T" miui-services classes.dex \
+        || warn_msg "miui-services: patch không hoàn tất - giữ file gốc"
+else
+    warn_msg "ROM không có miui-services.jar"
+fi
 
 T=$(find_first "services.jar")
-[ -n "$T" ] && apply_target "$T" services classes2.dex classes4.dex \
-             || warn_msg "ROM không có services.jar"
+# KHÔNG dùng `[ -n "$T" ] && apply_target ... || warn_msg`: nếu
+# apply_target trả 1 (patch không đủ) thì nhánh || cũng chạy và in
+# "ROM không có services.jar" - sai hoàn toàn, file CÓ và đã được vá dở.
+if [ -n "$T" ]; then
+    apply_target "$T" services classes2.dex classes4.dex \
+        || warn_msg "services: patch không hoàn tất - giữ file gốc"
+else
+    warn_msg "ROM không có services.jar"
+fi
 
 log_msg "FEATURE_UNLOCK: xong (nhắc: 6 APK đã sai chữ ký, COREPATCH phải chạy sau)"
