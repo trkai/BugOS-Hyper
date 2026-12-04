@@ -35,106 +35,58 @@ set "PSCMD=powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Fi
 set "ACT_TICKET=%TEMP%\bugos-flash.ticket"
 set "ACT_IMG_KEY=%TEMP%\bugos-image.key"
 set "ACT_STATUS=%TEMP%\bugos-act.status"
-rem Do rong duong ke: phai bang dung cua so that. "mode con: cols=92" bi
-rem Windows Terminal bo qua. Con doc [Console]::WindowWidth qua for /F thi co
-rem luc KHONG tra ve gi (for /F nuot mat output) -> roi ve 88 va duong ke trong
-rem nhu bi cat cut giua man hinh.
-rem
-rem Hai cach do, cach dau chinh xac hon:
-rem   (1) PowerShell ghi so cot ra FILE roi doc lai. Ghi ra file la de tranh
-rem       dung for /F bat truc tiep - chinh cho do da that bai.
-rem   (2) "mode con": lenh noi truc cua cmd, khong phu thuoc PowerShell.
-rem       Trong output cua no, gia tri thu 2 moi la "Columns"; thu 3 la
-rem       "Keyboard rate" (31) nen KHONG duoc lay gia tri cuoi cung.
-set /a BARLEN=0
-
-set "WTMP=%TEMP%\bugos-console-w.txt"
-del /q "%WTMP%" >nul 2>&1
-powershell.exe -NoProfile -NonInteractive -Command "[Console]::WindowWidth|Out-File -Encoding ascii -LiteralPath '%WTMP%'" >nul 2>&1
-if exist "%WTMP%" (
-    set /a _n=0
-    set /a _TAKE=1
-    for /F "usebackq delims=" %%A in ("%WTMP%") do call :TAKEW %%A
-)
-
-if !BARLEN! LSS 20 (
-    set /a _n=0
-    set /a _TAKE=2
-    for /F "tokens=2 delims=:" %%A in ('mode con') do call :TAKEW %%A
-)
-
-rem Khong do duoc thi dung 88. Cua so hep thi KEP XUONG, khong duoc nhay len
-rem (se rong hon cua so va tu xuong dong).
-if !BARLEN! LSS 20 set /a BARLEN=88
-if !BARLEN! GTR 160 set /a BARLEN=160
-rem Tru 3: 2 cot le trai + 1 cot du phong o cuoi, de khong bao gio cham cot
-rem cuoi cung va bi tu xuong dong.
-set /a BARLEN-=3
-if !BARLEN! LSS 17 set /a BARLEN=17
-set "RULE="
-for /L %%i in (1,1,!BARLEN!) do set "RULE=!RULE!─"
-if not defined RULE set "RULE=────────────────────────────────────────────────────────────────────────"
-set "BAR=  !RULE!"
+set "BAR==========================================================================================="
 
 echo(!BAR!
-echo   ▸ BugOS ROM Installer   ·  Windows
+echo   CLASSIC ROM INSTALLER
 echo(!BAR!
 echo.
 echo   [i] Đọc kỹ trước khi flash  /  Read before flashing
 echo.
-echo   1. Cần bootloader ĐÃ MỞ KHÓA. Nếu chưa, đóng cửa sổ này ngay.
-echo   2. Chọn sai sẽ MẤT TOÀN BỘ DỮ LIỆU. Hãy chắc chắn.
-echo   3. ROM MIỄN PHÍ. Nếu thấy ai bán / thu tiền cài, liên hệ Admin.
-echo   4. Không chịu trách nhiệm nếu máy brick hoặc mất dữ liệu.
-echo   5. Kiểm tra kỹ bản ROM phải đúng model thiết bị.
+echo    1. Cần bootloader ĐÃ MỞ KHÓA. Nếu chưa, đóng cửa sổ này ngay.
+echo    2. Chọn sai sẽ MẤT TOÀN BỘ DỮ LIỆU. Hãy chắc chắn.
+echo    3. ROM MIỄN PHÍ. Nếu thấy ai bán / thu tiền cài, liên hệ Admin.
+echo    4. Không chịu trách nhiệm nếu máy brick hoặc mất dữ liệu.
+echo    5. Kiểm tra kỹ bản ROM phải đúng model thiết bị.
 echo.
 echo   Đã đọc và đồng ý? Nhấn phím bất kỳ để tiếp tục.
 echo   (Đóng cửa sổ nếu chưa sẵn sàng.)
 pause >nul 2>&1
 
-rem Xoa man hinh sau khi da doc canh bao: danh sach 5 dong khong con dung nua,
-rem va buoc tiep theo bat dau tren man hinh sach.
-cls
-
-echo.
-echo   ▸ CHỌN CHẾ ĐỘ FLASH  /  FLASH MODE
 echo(!BAR!
+echo   CHỌN CHẾ ĐỘ FLASH  /  FLASH MODE
 echo.
-echo   [Y] Xóa sạch dữ liệu  - Clean flash  (format userdata)
-echo   [N] Giữ lại dữ liệu   - Dirty flash  (keep data)
-echo.
+echo    [Y] Xóa sạch dữ liệu  - Clean flash  (format userdata)
+echo    [N] Giữ lại dữ liệu   - Dirty flash  (keep data)
+echo(!BAR!
 set "CHOICE="
-rem set /p AN mat dau cach trong prompt, nen dong nhac bi tho ra ben trai so
-rem voi cac dong khac. In prompt bang "<nul set /p" de giu nguyen le trai.
-<nul set /p "=  Nhập lựa chọn [Y/N]: "
-set /p "CHOICE="
+set /p "CHOICE=   Nhập lựa chọn [Y/N]: "
 if /I "!CHOICE!"=="y" (set "CHOICE=y") else (set "CHOICE=n")
-echo   -^> Chế độ đã chọn: !CHOICE!
+echo    -^> Chế độ đã chọn: !CHOICE!
 
-echo.
-echo   ▸ KIỂM TRA THIẾT BỊ  /  DEVICE CHECK
 echo(!BAR!
+echo   KIỂM TRA THIẾT BỊ  /  DEVICE CHECK
 echo.
 echo   Đưa thiết bị vào FASTBOOT MODE.
 echo   Nếu không nhận, cài driver rồi chạy lại.
-echo.
+echo(!BAR!
 title Classic ROM Installer - Device check
 
 if not exist "%DEVICE_FILE%" (
     color 0E
-    echo   ✗ Thiếu file: %DEVICE_FILE%
+    echo   [X] Thiếu file: %DEVICE_FILE%
     pause
     exit /b 1
 )
 if not exist "%FASTBOOT%" (
     color 0E
-    echo   ✗ Thiếu fastboot: %FASTBOOT%
+    echo   [X] Thiếu fastboot: %FASTBOOT%
     pause
     exit /b 1
 )
 if not exist "%ZSTD%" if not exist "%ZSTD%.exe" (
     color 0E
-    echo   ✗ Thiếu zstd: %ZSTD%
+    echo   [X] Thiếu zstd: %ZSTD%
     pause
     exit /b 1
 )
@@ -153,8 +105,8 @@ if "!DEVICE_REAL!"=="mars" set "DEVICE_REAL=star"
 echo(!DEVICE_REAL! | findstr /b /c:"!DEVICE_ROM!" >nul 2>&1
 if errorlevel 1 (
     color 0E
-    echo   ✗ SAI MÃ THIẾT BỊ  /  DEVICE CODE MISMATCH
-    echo      Thiết bị: !DEVICE_REAL!   ^|   ROM này: !DEVICE_ROM!
+    echo   [X] SAI MÃ THIẾT BỊ  /  DEVICE CODE MISMATCH
+    echo       Thiết bị: !DEVICE_REAL!   ^|   ROM này: !DEVICE_ROM!
     pause
     exit /b 1
 )
@@ -169,7 +121,7 @@ if exist "%ACT_REQ%" for /f "usebackq delims=" %%a in ("%ACT_REQ%") do set "ACT_
 if "!ACT_ON!"=="1" (
     if not exist "%ACT_PS%" (
         color 0E
-        echo   ✗ Thiếu activation.ps1 trong package.
+        echo   [X] Thiếu activation.ps1 trong package.
         pause
         exit /b 1
     )
@@ -179,13 +131,13 @@ if "!ACT_ON!"=="1" (
     if exist "%ACT_KEY_FILE%" for /f "usebackq delims=" %%a in ("%ACT_KEY_FILE%") do set "ACT_KEY=%%a"
     if "!ACT_URL!"=="" (
         color 0E
-        echo   ✗ Thiếu ActivationURL trong package.
+        echo   [X] Thiếu ActivationURL trong package.
         pause
         exit /b 1
     )
     if "!ACT_KEY!"=="" (
         color 0E
-        echo   ✗ Thiếu ActivationKey trong package.
+        echo   [X] Thiếu ActivationKey trong package.
         pause
         exit /b 1
     )
@@ -193,7 +145,7 @@ if "!ACT_ON!"=="1" (
     for /f "tokens=2" %%a in ('!FASTBOOT! getvar serialno 2^>^&1 ^| findstr /l /b /c:"serialno:"') do set "SERIAL=%%a"
     if "!SERIAL!"=="" (
         color 0E
-        echo   ✗ Không đọc được serial thiết bị.
+        echo   [X] Không đọc được serial thiết bị.
         pause
         exit /b 1
     )
@@ -201,7 +153,7 @@ if "!ACT_ON!"=="1" (
     if exist "META-INF\Data\BuildID" for /f "usebackq delims=" %%a in ("META-INF\Data\BuildID") do set "BUILD_ID=%%a"
     if "!BUILD_ID!"=="" (
         color 0E
-        echo   ✗ Thiếu BuildID trong package.
+        echo   [X] Thiếu BuildID trong package.
         pause
         exit /b 1
     )
@@ -214,7 +166,7 @@ if "!ACT_ON!"=="1" (
     !PSCMD! "!ACT_PS!" flash-authorize -Api "!ACT_URL!" -Serial "!SERIAL!" -BuildId "!BUILD_ID!" -Installer windows -Ticket "!ACT_TICKET!" -Pubkey "!ACT_KEY!" -StatusFile "!ACT_STATUS!" >nul
     if errorlevel 1 (
         color 0E
-        echo      Cần cấp thêm lượt trong app admin, hoặc kiểm tra kết nối mạng.
+        echo       Cần cấp thêm lượt trong app admin, hoặc kiểm tra kết nối mạng.
         pause
         exit /b 1
     )
@@ -228,7 +180,7 @@ if exist "META-INF\Data\ImageEncrypted" for /f "usebackq delims=" %%a in ("META-
 if "!IMG_ENC!"=="1" (
     if not "!ACT_ON!"=="1" (
         color 0E
-        echo   ✗ Bản ROM mã hóa image nhưng chưa bật activation.
+        echo   [X] Bản ROM mã hóa image nhưng chưa bật activation.
         pause
         exit /b 1
     )
@@ -236,7 +188,7 @@ if "!IMG_ENC!"=="1" (
     if exist "META-INF\Data\BuildID" for /f "usebackq delims=" %%a in ("META-INF\Data\BuildID") do set "BUILD_ID=%%a"
     if "!BUILD_ID!"=="" (
         color 0E
-        echo   ✗ Thiếu BuildID trong package.
+        echo   [X] Thiếu BuildID trong package.
         pause
         exit /b 1
     )
@@ -244,7 +196,7 @@ if "!IMG_ENC!"=="1" (
     !PSCMD! "!ACT_PS!" image-key -Api "!ACT_URL!" -Serial "!SERIAL!" -BuildId "!BUILD_ID!" -Ticket "!ACT_TICKET!" -Pubkey "!ACT_KEY!" -Out "!ACT_IMG_KEY!" >nul
     if errorlevel 1 (
         color 0E
-        echo   ✗ Không lấy được image key.
+        echo   [X] Không lấy được image key.
         pause
         exit /b 1
     )
@@ -253,7 +205,7 @@ if "!IMG_ENC!"=="1" (
     if errorlevel 1 (
         call :CLEANUP_IMAGES now
         color 0E
-        echo   ✗ Giải mã image thất bại.
+        echo   [X] Giải mã image thất bại.
         pause
         exit /b 1
     )
@@ -281,22 +233,18 @@ if "!ACT_ON!"=="1" (
     )
 )
 
-echo.
-echo   ▸ GIẢI NÉN IMAGE  /  EXTRACTING
 echo(!BAR!
-echo.
+echo   GIẢI NÉN IMAGE  /  EXTRACTING
 for %%F in (*.img.zst) do (
     set "NAME=%%~nF"
     set "NAME=!NAME:.img=!"
     del /q "!NAME!.img" >nul 2>&1
-    echo   - !NAME!
+    echo    - !NAME!
     !ZSTD! -d "%%F" -o "!NAME!.img"
 )
 
-echo.
-echo   ▸ FLASH ROM
 echo(!BAR!
-echo.
+echo   FLASH ROM
 title Classic ROM Installer - Flashing
 rem Dem so phan vung flash that bai. Khong kiem tra tung lenh la lo hong that:
 rem mot phan vung loi van di tiep den "erase userdata" -> mat du lieu nguoi dung
@@ -308,7 +256,7 @@ for %%F in ("images\*") do if /I not "%%~xF"==".enc" (
     set "URL=%%F"
     if /I "!PART!"=="cust" (
         !FASTBOOT! flash cust "!URL!" >nul 2>&1
-        if errorlevel 1 (call :FLASH_BAD cust) else (echo    - cust  ✓)
+        if errorlevel 1 (call :FLASH_BAD cust) else (echo    - cust  [ok])
     ) else if /I "!PART!"=="preloader_raw" (
         set "PLFAIL=0"
         !FASTBOOT! flash preloader_a "!URL!" >nul 2>&1
@@ -319,7 +267,7 @@ for %%F in ("images\*") do if /I not "%%~xF"==".enc" (
         if errorlevel 1 set "PLFAIL=1"
         !FASTBOOT! flash preloader2 "!URL!" >nul 2>&1
         if errorlevel 1 set "PLFAIL=1"
-        if "!PLFAIL!"=="1" (call :FLASH_BAD preloader) else (echo    - preloader a/b/1/2  ✓)
+        if "!PLFAIL!"=="1" (call :FLASH_BAD preloader) else (echo    - preloader a/b/1/2  [ok])
     ) else if "!FLASH_MODE!"=="AB" (
         !FASTBOOT! flash !PART!_a "!URL!"
         if errorlevel 1 call :FLASH_BAD !PART!_a
@@ -332,7 +280,7 @@ for %%F in ("images\*") do if /I not "%%~xF"==".enc" (
 )
 
 if exist "super.img" (
-    echo   - super
+    echo    - super
     !FASTBOOT! flash super super.img
     if errorlevel 1 (
         rem Giu lai super.img de flash lai, khong xoa khi that bai.
@@ -346,27 +294,25 @@ rem Cong chan: co phan vung loi thi DUNG TRUOC khi xoa du lieu va reboot.
 if not "!FLASH_FAIL!"=="0" (
     echo(!BAR!
     color 0E
-    echo   ✗ FLASH THAT BAI: !FLASH_FAIL! phan vung loi -!FAIL_LIST!
-    echo      KHONG xoa du lieu nguoi dung, KHONG reboot.
-    echo      Kiem tra cap USB va dung luong may roi chay lai installer.
-    echo      File image van con trong thu muc nay de flash lai.
+    echo   [X] FLASH THAT BAI: !FLASH_FAIL! phan vung loi -!FAIL_LIST!
+    echo       KHONG xoa du lieu nguoi dung, KHONG reboot.
+    echo       Kiem tra cap USB va dung luong may roi chay lai installer.
+    echo       File image van con trong thu muc nay de flash lai.
     pause
     exit /b 1
 )
 
 if /I "!CHOICE!"=="y" (
-    echo.
-    echo   ▸ FORMAT DATA
     echo(!BAR!
-    echo.
+    echo   FORMAT DATA
     !FASTBOOT! erase frp >nul 2>&1
     !FASTBOOT! erase userdata >nul 2>&1
     !FASTBOOT! erase metadata >nul 2>&1
-    echo   - frp / userdata / metadata  ✓
+    echo    - frp / userdata / metadata  [ok]
 )
 
 echo(!BAR!
-echo   ✓ HOÀN TẤT  /  ALL DONE
+echo   HOÀN TẤT  /  ALL DONE
 echo   Thiết bị sẽ tự khởi động lại. Vui lòng đợi 10-15 phút.
 if "!FLASH_MODE!"=="AB" (
     !FASTBOOT! set_active a >nul 2>&1
@@ -383,29 +329,12 @@ endlocal
 exit /b 0
 
 rem ---------------------------------------------------------------------------
-rem Nhan mot gia tri do duoc, va CHI lay gia tri thu !_TAKE!.
-rem %1 = gia tri tho (co the co dau cach dau dong, hoac khong phai so).
-rem Chi tinh so trong khoang 20..500. Nhan rong vay de khong loai nham khi
-rem "Lines" la kich thuoc buffer (co the vai tram) hoac cua so rong >160 cot;
-rem viec kep ve toi da 160 lam sau. "Keyboard delay" (1) van bi loai vi <20.
-rem ---------------------------------------------------------------------------
-:TAKEW
-set "_w=%~1"
-if not defined _w exit /b 0
-set /a _w=_w+0 2>nul
-if !_w! LSS 20 exit /b 0
-if !_w! GTR 500 exit /b 0
-set /a _n+=1
-if !_n! EQU !_TAKE! set /a BARLEN=!_w!
-exit /b 0
-
-rem ---------------------------------------------------------------------------
 rem Ghi nhan mot phan vung flash that bai. %1 = ten phan vung.
 rem ---------------------------------------------------------------------------
 :FLASH_BAD
 set /a FLASH_FAIL+=1
 set "FAIL_LIST=!FAIL_LIST! %~1"
-echo   - %~1  [LOI]
+echo    - %~1  [LOI]
 exit /b 0
 
 rem ---------------------------------------------------------------------------

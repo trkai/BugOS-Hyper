@@ -4,32 +4,19 @@
 
 cd "$(dirname "$0")" || exit 1
 
-# Do rong duong ke lay tu cua so THAT, khong hardcode: tren cua so rong 128
-# cot thi mot duong ke 72 ky tu trong nhu bi cat cut. Khong doc duoc (khong phai
-# terminal, hoac COLUMNS rac) thi lui ve 72.
-COLS=$(tput cols 2>/dev/null)
-case "$COLS" in
-    ''|*[!0-9]*) COLS=72 ;;
-esac
-[ "$COLS" -lt 40 ] && COLS=40
-[ "$COLS" -gt 160 ] && COLS=160
-BAR=$(printf '═%.0s' $(seq 1 $((COLS - 2))))
-RULE=$(printf '─%.0s' $(seq 1 $((COLS - 2))))
+BAR="=========================================================================================="
 if [ -t 1 ]; then
-    C_CYAN=$'\033[96m'; C_GREEN=$'\033[92m'; C_YELLOW=$'\033[93m'; C_RED=$'\033[91m'
-    C_DIM=$'\033[90m'; C_OFF=$'\033[0m'
+    C_CYAN=$'\033[96m'; C_GREEN=$'\033[92m'; C_YELLOW=$'\033[93m'; C_RED=$'\033[91m'; C_OFF=$'\033[0m'
 else
-    C_CYAN=''; C_GREEN=''; C_YELLOW=''; C_RED=''; C_DIM=''; C_OFF=''
+    C_CYAN=''; C_GREEN=''; C_YELLOW=''; C_RED=''; C_OFF=''
 fi
 
-# 72 cot: duoi 80 nen khong bi xuong dong tren terminal mac dinh. Ban cu dung
-# 90 nen tran ra ngoai man hinh 80 cot.
-hr()      { printf '  %s%s%s\n' "$C_DIM" "$RULE" "$C_OFF"; }
+hr()      { printf '%s\n' "$BAR"; }
 say()     { printf '  %s\n' "$*"; }
-ok()      { printf '  %s✓%s  %s\n' "$C_GREEN" "$C_OFF" "$*"; }
-warn()    { printf '  %s!%s  %s\n' "$C_YELLOW" "$C_OFF" "$*"; }
-err()     { printf '  %s✗%s  %s\n' "$C_RED" "$C_OFF" "$*"; }
-section() { printf '\n  %s▸ %s%s\n  %s%s%s\n\n' "$C_CYAN" "$*" "$C_OFF" "$C_DIM" "$RULE" "$C_OFF"; }
+ok()      { printf '  %s[OK]%s %s\n' "$C_GREEN" "$C_OFF" "$*"; }
+warn()    { printf '  %s[!]%s %s\n' "$C_YELLOW" "$C_OFF" "$*"; }
+err()     { printf '  %s[X]%s %s\n' "$C_RED" "$C_OFF" "$*"; }
+section() { printf '\n%s\n  %s%s%s\n%s\n' "$BAR" "$C_CYAN" "$*" "$C_OFF" "$BAR"; }
 
 FASTBOOT=""
 ZSTD=""
@@ -108,9 +95,8 @@ ensure_zstd() {
     exit 1
 }
 
-printf '\n  %s%s%s\n' "$C_DIM" "$BAR" "$C_OFF"
-printf '  %sBugOS ROM Installer%s   %s·  macOS%s\n' "$C_CYAN" "$C_OFF" "$C_DIM" "$C_OFF"
-printf '  %s%s%s\n\n' "$C_DIM" "$BAR" "$C_OFF"
+section "CLASSIC ROM INSTALLER  /  MACOS"
+hr
 say "[i] Đọc kỹ trước khi flash  /  Read before flashing"
 say ""
 say "  1. Cần bootloader ĐÃ MỞ KHÓA. Nếu chưa, đóng terminal này ngay."
@@ -121,10 +107,6 @@ say "  5. Kiểm tra kỹ bản ROM phải đúng model thiết bị."
 say ""
 say "Đã đọc và đồng ý? Nhấn Enter để tiếp tục (đóng terminal nếu chưa)."
 read -r -p "" _
-# Xoa man hinh sau khi da doc canh bao: danh sach 5 dong khong con dung
-# nua, va buoc tiep theo bat dau tren man hinh sach. Chi clear khi stdout
-# la terminal - neu dang pipe ra file thi clear chi ghi escape code rac.
-[ -t 1 ] && clear
 
 section "CHỌN CHẾ ĐỘ FLASH  /  FLASH MODE"
 say "  [Y] Xóa sạch dữ liệu  - Clean flash  (format userdata)"
@@ -362,9 +344,7 @@ if [ "$CHOICE" = "y" ]; then
     say "- frp / userdata / metadata  [ok]"
 fi
 
-printf '\n  %s%s%s\n' "$C_DIM" "$BAR" "$C_OFF"
-printf '  %s✓  HOÀN TẤT  /  ALL DONE%s\n' "$C_GREEN" "$C_OFF"
-printf '  %s%s%s\n\n' "$C_DIM" "$BAR" "$C_OFF"
+section "HOÀN TẤT  /  ALL DONE"
 say "Thiết bị sẽ tự khởi động lại. Vui lòng đợi 10-15 phút."
 if [ "$FLASH_MODE" = "AB" ]; then
     $FASTBOOT set_active a >/dev/null 2>&1
