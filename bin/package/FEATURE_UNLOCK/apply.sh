@@ -45,11 +45,6 @@
 #     ThemeReceiver.validateTheme      -> return-void (bỏ xác thực theme)
 #     MiuiMultiWindowAdapter.getFreeformBlackList(+FromCloud) -> rỗng
 #
-#   MIUIThemeManager.apk               7 method  mở khoá mua hàng
-#     MiuiUtils.t/wvg, OnlineResourceDetailPresenter.ld6/s,
-#     WidgetDetailFragment.cp/mq, MamlDrmUtilKt.isLegal
-#     (6 method dùng kiểu CHÈN const/4 v0,0x1 -> return v0 lên đầu method)
-#
 #   MIUISecurityCenter.apk             3 method
 #     InterceptPermissionFragment.g0   -> 0 (bỏ chặn 10 giây)
 #     DeviceUtil.<clinit>              -> ép IS_INTERNATIONAL_BUILD
@@ -62,7 +57,8 @@
 # jar nên patch phải nằm sẵn trong bản nó đọc vào. Cũng phải SAU PRECHINAFIX để
 # hai bộ patch cùng tồn tại trong một lần decompile.
 #
-# CẢNH BÁO CHỮ KÝ: 6 APK sau khi vá bị sai chữ ký. Chỉ nạp được nhờ COREPATCH.
+# CẢNH BÁO CHỮ KÝ: mọi APK/jar sau khi vá đều sai chữ ký. Chỉ nạp được nhờ
+# COREPATCH, nên COREPATCH bắt buộc phải chạy sau bước này.
 # ---------------------------------------------------------------------------
 
 work_dir=$(pwd)
@@ -227,17 +223,6 @@ else
     warn_msg "ROM không có PowerKeeper.apk"
 fi
 
-T=$(find_first "MIUIThemeManager.apk")
-# KHÔNG dùng `[ -n "$T" ] && apply_target ... || warn_msg`: nếu
-# apply_target trả 1 (patch không đủ) thì nhánh || cũng chạy và in
-# "ROM không có MIUIThemeManager.apk" - sai hoàn toàn, file CÓ và đã được vá dở.
-if [ -n "$T" ]; then
-    apply_target "$T" MIUIThemeManager classes2.dex classes3.dex \
-        || warn_msg "MIUIThemeManager: patch không hoàn tất - giữ file gốc"
-else
-    warn_msg "ROM không có MIUIThemeManager.apk"
-fi
-
 T=$(find_first "MIUISecurityCenter.apk")
 # KHÔNG dùng `[ -n "$T" ] && apply_target ... || warn_msg`: nếu
 # apply_target trả 1 (patch không đủ) thì nhánh || cũng chạy và in
@@ -288,4 +273,4 @@ else
     warn_msg "ROM không có services.jar"
 fi
 
-log_msg "FEATURE_UNLOCK: xong (nhắc: 6 APK đã sai chữ ký, COREPATCH phải chạy sau)"
+log_msg "FEATURE_UNLOCK: xong (nhắc: file đã vá bị sai chữ ký, COREPATCH phải chạy sau)"
