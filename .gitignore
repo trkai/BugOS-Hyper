@@ -38,3 +38,14 @@ preview_banner_default.jpg
 
 # Thư mục tạm của PRECHINAFIX (mktemp trong repo root).
 .prechina.*
+
+# Thư mục tạm của FEATURE_UNLOCK (mktemp trong repo root, ~90 MB mỗi cái).
+# Có trap dọn rồi, nhưng vẫn chặn ở đây: nếu tiến trình bị kill cứng (SIGKILL,
+# runner hết RAM) thì trap không chạy, và một lệnh `git add -A` sẽ nuốt nguyên
+# thư mục vào lịch sử.
+.featunlock.*
+
+# Framework_FixDelayPowerMenu tạo bằng "mkdir" (không phải mktemp) và chỉ dọn
+# file con, nên thư mục cha ở lại sau mỗi lần build.
+jar_temp/
+

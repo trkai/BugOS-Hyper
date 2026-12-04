@@ -92,6 +92,38 @@ command -v java >/dev/null || { warn_msg "không có java - bỏ qua"; exit 0; }
 command -v python3 >/dev/null || { warn_msg "không có python3 - bỏ qua"; exit 0; }
 
 # ---------------------------------------------------------------------------
+# Thư mục tạm: mỗi APK/jar giải nén ra một .featunlock.XXXXXX (~90 MB).
+#
+# Bản cũ chỉ "rm -rf" trên các nhánh return, nên build bị ngắt (Ctrl-C, CI
+# timeout, runner kill) là thư mục ở lại vĩnh viễn - đúng loại rác đã gặp với
+# .prechina.* (5 thư mục x 90 MB nằm trong repo).
+#
+# Danh sách ghi ra FILE, không dùng biến shell: new_tmpdir được gọi trong
+# "$(...)" - một subshell, gán biến ở đó không về được tiến trình cha.
+# ---------------------------------------------------------------------------
+TMPLIST="$work_dir/.featunlock.tmpdirs"
+
+new_tmpdir() {
+    local t
+    t=$(mktemp -d "$work_dir/.featunlock.XXXXXX") || return 1
+    printf '%s\n' "$t" >> "$TMPLIST"
+    printf '%s\n' "$t"
+}
+
+clean_tmpdirs() {
+    local t
+    [ -f "$TMPLIST" ] || return 0
+    while IFS= read -r t; do
+        [ -n "$t" ] && [ -d "$t" ] && rm -rf "$t"
+    done < "$TMPLIST"
+    rm -f "$TMPLIST"
+}
+
+trap clean_tmpdirs EXIT
+trap 'clean_tmpdirs; exit 130' INT
+trap 'clean_tmpdirs; exit 143' TERM
+
+# ---------------------------------------------------------------------------
 # Lắp lại dex, tự xử lý class mà smali không ghi được.
 #
 # dexlib2 đôi khi không ghi nổi code_item của MỘT class. Đã gặp thật trên
@@ -272,7 +304,7 @@ apply_target() {
     done
     [ "$any" -eq 1 ] || { warn_msg "$tname: không có bảng patch - bỏ qua"; return 0; }
 
-    local tmp; tmp=$(mktemp -d "$work_dir/.featunlock.XXXXXX") || return 1
+    local tmp; tmp=$(new_tmpdir) || return 1
 
     if ! python3 "$TOOLS/apk_dex_patch.py" unpack "$target" "$tmp" >/dev/null 2>&1; then
         warn_msg "$tname: unpack thất bại - bỏ qua"

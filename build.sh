@@ -36,6 +36,31 @@ if [ "${avail_gb:-0}" -lt 25 ]; then
     exit 1
 fi
 
+# Kiểm tra điều kiện mã hoá image NGAY ĐẦU, không để tới cuối build.
+#
+# uploadROM.sh (dòng 126-127) thoát nếu thiếu IMAGE_MASTER_KEY hoặc nếu
+# activation_enabled=false. Nhưng lúc đó đã qua 1-2 giờ build + packROM, toàn bộ
+# công sức bỏ đi chỉ vì một secret chưa đặt.
+#
+# Điều kiện ở đây giữ ĐÚNG BẰNG uploadROM.sh (không chặt hơn): chỉ kiểm sự có
+# mặt, không kiểm độ dài khoá - khoá được truyền thẳng cho activation-client,
+# bản thân nó mới là nơi xác định định dạng hợp lệ.
+IMG_ENC=$(grep -m1 '^image_encryption_enabled=' "$work_dir/config.env" 2>/dev/null | cut -d= -f2 | tr -d ' \r\n')
+if [ "$IMG_ENC" = "true" ]; then
+    ACT_ON=$(grep -m1 '^activation_enabled=' "$work_dir/config.env" 2>/dev/null | cut -d= -f2 | tr -d ' \r\n')
+    if [ "$ACT_ON" != "true" ]; then
+        error "image_encryption_enabled=true nhưng activation_enabled=false."
+        error "Installer sẽ không xin được key để giải mã. Sửa config.env rồi build lại."
+        exit 1
+    fi
+    if [ -z "${IMAGE_MASTER_KEY:-}" ]; then
+        error "image_encryption_enabled=true nhưng chưa có biến môi trường IMAGE_MASTER_KEY."
+        error "Đặt secret IMAGE_MASTER_KEY trong repo, hoặc tạm đặt"
+        error "image_encryption_enabled=false trong config.env để build bản không mã hoá."
+        exit 1
+    fi
+fi
+
 step "Tải / nhận diện ROM"
 source "$work_dir/bin/ddevice/getROM.sh" "$baserom"
 
