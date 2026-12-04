@@ -1,0 +1,91 @@
+name: Test Drive upload
+
+# Chạy tay từ tab Actions. Mục đích: trả lời câu hỏi "429 là do IP của runner
+# hay do OAuth client" trong ~2 phút, thay vì phải build lại ROM vài tiếng mới
+# biết. Upload một file nhỏ rồi báo kết quả.
+#
+# Không tự chạy: chỉ workflow_dispatch.
+on:
+  workflow_dispatch:
+    inputs:
+      size_mb:
+        description: "Kích thước file test (MB)"
+        required: false
+        default: "8"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tạo file test
+        run: |
+          head -c $(( ${{ inputs.size_mb }} * 1024 * 1024 )) /dev/urandom > test.bin
+          ls -lh test.bin
+
+      - name: IP của runner
+        run: |
+          # Ghi lại IP để đối chiếu khi bị 429: cùng một run có thể trúng dải
+          # IP khác nhau, nên biết IP giúp phân biệt "chặn theo IP" với
+          # "token hỏng".
+          echo "IPv4: $(curl -s --max-time 10 https://api.ipify.org || echo '?')"
+          echo "IPv6: $(curl -s --max-time 10 https://api64.ipify.org || echo '?')"
+
+      - name: Upload thử
+        env:
+          # Ưu tiên secret test nếu có, để không phải ghi đè token đang chạy
+          # thật. Chưa tạo RCLONE_CONF_TEST thì dùng RCLONE_CONF.
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF_TEST || secrets.RCLONE_CONF }}
+          GDRIVE_DIR: ${{ secrets.GDRIVE_DIR }}
+        run: |
+          set -u
+          if [ -z "${RCLONE_CONF:-}" ]; then
+            echo "::error::Chưa có RCLONE_CONF_TEST lẫn RCLONE_CONF"
+            exit 1
+          fi
+
+          if ! command -v rclone >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq rclone
+          fi
+          rclone version | head -n 1
+
+          CFG="$RUNNER_TEMP/rclone.conf"
+          printf '%s\n' "$RCLONE_CONF" > "$CFG"
+          chmod 600 "$CFG"
+
+          # Thư mục riêng để không lẫn với ROM thật.
+          DEST="${GDRIVE_DIR:-gdrive:BugOS}/_test"
+          REMOTE="${DEST%%:*}"
+          echo "Remote: $REMOTE   Đích: $DEST"
+
+          echo "--- lsd $REMOTE: (kiểm token)"
+          if ! rclone --config "$CFG" lsd "${REMOTE}:"; then
+            echo "::error::Không liệt kê được ${REMOTE}: -> token hoặc 429"
+            exit 1
+          fi
+
+          echo "--- copy"
+          START=$(date +%s)
+          if rclone --config "$CFG" copy test.bin "$DEST" \
+               --drive-chunk-size 8M \
+               --transfers 1 --checkers 1 \
+               --tpslimit 2 --tpslimit-burst 2 \
+               --retries 1 --low-level-retries 5 \
+               --stats 5s --stats-one-line; then
+            echo "::notice::Upload OK sau $(( $(date +%s) - START ))s - IP này KHÔNG bị chặn"
+          else
+            echo "::error::Upload thất bại sau $(( $(date +%s) - START ))s - xem lỗi phía trên"
+            exit 1
+          fi
+
+      - name: Dọn file test trên Drive
+        if: success()
+        continue-on-error: true
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF_TEST || secrets.RCLONE_CONF }}
+          GDRIVE_DIR: ${{ secrets.GDRIVE_DIR }}
+        run: |
+          CFG="$RUNNER_TEMP/rclone.conf"
+          printf '%s\n' "$RCLONE_CONF" > "$CFG"
+          chmod 600 "$CFG"
+          rclone --config "$CFG" delete "${GDRIVE_DIR:-gdrive:BugOS}/_test" -v
