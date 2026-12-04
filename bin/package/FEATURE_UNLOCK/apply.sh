@@ -96,6 +96,41 @@ command -v java >/dev/null || { warn_msg "không có java - bỏ qua"; exit 0; }
 command -v python3 >/dev/null || { warn_msg "không có python3 - bỏ qua"; exit 0; }
 
 # ---------------------------------------------------------------------------
+# Lắp lại dex, tự xử lý class mà smali không ghi được.
+#
+# dexlib2 đôi khi không ghi nổi code_item của MỘT class. Đã gặp thật trên
+# OS4.0.7.0: MiuiSystemUI/classes3.dex hỏng vì
+#   platform/test/motion/compose/values/MotionTestValueKey
+# (class test của Compose đi kèm APK). Hỏng một class là hỏng CẢ dex, nên toàn
+# bộ patch của file đó mất sạch dù patch áp đúng - và build vẫn xanh.
+#
+# Cách xử lý: đọc tên class từ log, xoá file smali của nó rồi thử lại MỘT lần.
+# Chỉ xoá khi class đó KHÔNG nằm trong bảng patch - mất patch còn tệ hơn hỏng.
+# ---------------------------------------------------------------------------
+smali_with_retry() {
+    local src="$1" out="$2" log="$3" pj="$4"
+    if java -jar "$SMALI_JAR" a --api 37 "$src" -o "$out" >"$log" 2>&1; then
+        return 0
+    fi
+
+    local cls
+    cls=$(grep -o 'method L[^;]*;' "$log" 2>/dev/null | head -n 1 | sed 's/^method L//; s/;$//')
+    [ -n "$cls" ] || return 1
+
+    if [ -f "$pj" ] && grep -q "\"${cls}\.smali\"" "$pj" 2>/dev/null; then
+        warn_msg "  class lỗi '$cls' nằm trong bảng patch - không xoá, dừng"
+        return 1
+    fi
+
+    local f="$src/$cls.smali"
+    [ -f "$f" ] || return 1
+
+    warn_msg "  bỏ class smali không ghi được: $cls"
+    rm -f "$f"
+    java -jar "$SMALI_JAR" a --api 37 "$src" -o "$out" >"$log" 2>&1
+}
+
+# ---------------------------------------------------------------------------
 # vá một APK/jar: unpack 1 lần, vá nhiều dex, repack 1 lần.
 #
 # apply_target <file> <ten-base> <dex_name> [...]
@@ -139,7 +174,7 @@ apply_target() {
             warn_msg "$tname/$d: patch không áp được đủ - KHÔNG ghi đè"
             rm -rf "$tmp"; return 1; }
 
-        java -jar "$SMALI_JAR" a --api 37 "$tmp/sm/$dexname" -o "$tmp/dex/$d" >"$tmp/java.log" 2>&1 || {
+        smali_with_retry "$tmp/sm/$dexname" "$tmp/dex/$d" "$tmp/java.log" "$pj" || {
             warn_msg "$tname/$d: smali lại lỗi"
             _jlog=$(head -n 3 "$tmp/java.log" 2>/dev/null | tr '\n' ' ' | cut -c1-300)
             [ -n "$_jlog" ] && warn_msg "  $_jlog"
