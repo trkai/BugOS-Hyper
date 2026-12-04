@@ -150,6 +150,13 @@ for path in sys.argv[1:]:
     s = p.read_text()
     orig = s
     for name, insn in FORCE:
+        # File được chọn vì chứa MỘT trong hai tên hàm, nên nó sẽ không có
+        # hàm kia. Bỏ qua khi file không hề nhắc tên đó - nếu không log đầy
+        # dòng "khong-thay" trông như lỗi, trong khi thực tế chỉ là file khác
+        # giữ hàm kia. "khong-thay" chỉ còn nghĩa: file CÓ nhắc tên nhưng
+        # không khớp khai báo .method.
+        if name not in s:
+            continue
         s, st = patch_method(s, name, insn)
         report.append("%s:%s=%s" % (p.name, name, st))
         if st == "da-vá":
