@@ -98,6 +98,11 @@ SMALI_JAR="$work_dir/bin/apktool/smaliv2.jar"
 command -v java >/dev/null || { warn_msg "không có java - bỏ qua"; exit 0; }
 command -v python3 >/dev/null || { warn_msg "không có python3 - bỏ qua"; exit 0; }
 
+# Đếm số file THẬT SỰ được ghi đè. Trước đây dòng cuối in cứng "5 file", nên
+# khi MiuiSystemUI hỏng (smali lại lỗi trên OS4.0.7.0) log vẫn nói 5 trong khi
+# chỉ 4 file được vá - người đọc tưởng mọi thứ đều ổn.
+VAFILE=0
+
 # ---------------------------------------------------------------------------
 # Lắp lại dex, tự xử lý class mà smali không ghi được.
 #
@@ -203,6 +208,7 @@ apply_dex_patch() {
         rm -rf "$tmp"; return 1
     fi
     mv -f "$tmp/out.apk" "$apk"
+    VAFILE=$((VAFILE + 1))
     log_msg "$apkname: vá $applied dex"
     rm -rf "$tmp"
     return 0
@@ -261,12 +267,30 @@ apply_jar_patch() {
         rm -rf "$tmp"; return 1
     fi
     mv -f "$tmp/out.jar" "$jar"
+    VAFILE=$((VAFILE + 1))
     log_msg "$name: vá $applied dex"
     rm -rf "$tmp"
     return 0
 }
 
-log_msg "PRECHINAFIX: bắt đầu vá bản de-China (69 file / 209 method)"
+# Đếm THẬT từ bảng patch. Con số cũ "69 file / 209 method" là nhãn viết tay đã
+# lạc hậu: đo lại được 107 class / 226 method, và nó còn đổi mỗi lần thêm bảng.
+COUNTS=$(python3 - "$PDIR" <<'PYEOF'
+import json, glob, os, sys
+d = sys.argv[1]
+files = methods = 0
+for p in glob.glob(os.path.join(d, "*.json")):
+    try:
+        data = json.load(open(p, encoding="utf-8"))
+    except Exception:
+        continue
+    for _cls, body in data.items():
+        files += 1
+        methods += len(body.get("methods", {}))
+print("%d class / %d method" % (files, methods))
+PYEOF
+)
+log_msg "PRECHINAFIX: bắt đầu vá bản de-China (${COUNTS:-?})"
 
 # ==================== APK ====================
 SYSAPK=$(find "$MAIN_FOLDER" -type f -name "MiuiSystemUI.apk" 2>/dev/null | head -n1)
@@ -321,4 +345,4 @@ else
     warn_msg "ROM không có miui-services.jar - bỏ qua"
 fi
 
-log_msg "PRECHINAFIX: xong (nhắc: 5 file đã sai chữ ký, COREPATCH phải chạy sau)"
+log_msg "PRECHINAFIX: xong - $VAFILE file đã vá (sai chữ ký, COREPATCH phải chạy sau)"
