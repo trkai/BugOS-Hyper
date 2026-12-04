@@ -4,19 +4,23 @@
 
 cd "$(dirname "$0")" || exit 1
 
-BAR="=========================================================================================="
+BAR="════════════════════════════════════════════════════════════════════════"
+RULE="────────────────────────────────────────────────────────────────────────"
 if [ -t 1 ]; then
-    C_CYAN=$'\033[96m'; C_GREEN=$'\033[92m'; C_YELLOW=$'\033[93m'; C_RED=$'\033[91m'; C_OFF=$'\033[0m'
+    C_CYAN=$'\033[96m'; C_GREEN=$'\033[92m'; C_YELLOW=$'\033[93m'; C_RED=$'\033[91m'
+    C_DIM=$'\033[90m'; C_OFF=$'\033[0m'
 else
-    C_CYAN=''; C_GREEN=''; C_YELLOW=''; C_RED=''; C_OFF=''
+    C_CYAN=''; C_GREEN=''; C_YELLOW=''; C_RED=''; C_DIM=''; C_OFF=''
 fi
 
-hr()      { printf '%s\n' "$BAR"; }
+# 72 cot: duoi 80 nen khong bi xuong dong tren terminal mac dinh. Ban cu dung
+# 90 nen tran ra ngoai man hinh 80 cot.
+hr()      { printf '  %s%s%s\n' "$C_DIM" "$RULE" "$C_OFF"; }
 say()     { printf '  %s\n' "$*"; }
-ok()      { printf '  %s[OK]%s %s\n' "$C_GREEN" "$C_OFF" "$*"; }
-warn()    { printf '  %s[!]%s %s\n' "$C_YELLOW" "$C_OFF" "$*"; }
-err()     { printf '  %s[X]%s %s\n' "$C_RED" "$C_OFF" "$*"; }
-section() { printf '\n%s\n  %s%s%s\n%s\n' "$BAR" "$C_CYAN" "$*" "$C_OFF" "$BAR"; }
+ok()      { printf '  %s✓%s  %s\n' "$C_GREEN" "$C_OFF" "$*"; }
+warn()    { printf '  %s!%s  %s\n' "$C_YELLOW" "$C_OFF" "$*"; }
+err()     { printf '  %s✗%s  %s\n' "$C_RED" "$C_OFF" "$*"; }
+section() { printf '\n  %s▸ %s%s\n  %s%s%s\n' "$C_CYAN" "$*" "$C_OFF" "$C_DIM" "$RULE" "$C_OFF"; }
 
 FASTBOOT=""
 ZSTD=""
@@ -91,8 +95,9 @@ ensure_zstd() {
     exit 1
 }
 
-section "CLASSIC ROM INSTALLER  /  LINUX"
-hr
+printf '\n  %s%s%s\n' "$C_DIM" "$BAR" "$C_OFF"
+printf '  %sBugOS ROM Installer%s   %s·  Linux%s\n' "$C_CYAN" "$C_OFF" "$C_DIM" "$C_OFF"
+printf '  %s%s%s\n\n' "$C_DIM" "$BAR" "$C_OFF"
 say "[i] Đọc kỹ trước khi flash  /  Read before flashing"
 say ""
 say "  1. Cần bootloader ĐÃ MỞ KHÓA. Nếu chưa, đóng terminal này ngay."
@@ -340,7 +345,9 @@ if [ "$CHOICE" = "y" ]; then
     say "- frp / userdata / metadata  [ok]"
 fi
 
-section "HOÀN TẤT  /  ALL DONE"
+printf '\n  %s%s%s\n' "$C_DIM" "$BAR" "$C_OFF"
+printf '  %s✓  HOÀN TẤT  /  ALL DONE%s\n' "$C_GREEN" "$C_OFF"
+printf '  %s%s%s\n\n' "$C_DIM" "$BAR" "$C_OFF"
 say "Thiết bị sẽ tự khởi động lại. Vui lòng đợi 10-15 phút."
 if [ "$FLASH_MODE" = "AB" ]; then
     $FASTBOOT set_active a >/dev/null 2>&1
