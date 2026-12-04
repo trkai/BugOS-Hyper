@@ -127,8 +127,20 @@ jobs:
           fi
           rclone version | head -n 1
 
-          mkdir -p "$HOME/.config/rclone"
-          printf '%s\n' "$RCLONE_CONF" > "$HOME/.config/rclone/rclone.conf"
+          # KHÔNG dùng "$HOME/.config/rclone". Build #163 (commit 8db9109) chết
+          # ở đúng dòng ghi file này:
+          #   /home/runner/.config/rclone/rclone.conf: Permission denied
+          # rồi step xanh vì continue-on-error, và chỉ biết Drive hỏng khi thấy
+          # DOWNLOAD_LINK trỏ sang Gofile. Thư mục đó do một bước chạy bằng sudo
+          # tạo nên thuộc root, còn step này chạy bằng user thường.
+          # $RUNNER_TEMP chắc chắn ghi được, và --config giữ đường dẫn tường minh.
+          RCLONE_CFG="$RUNNER_TEMP/rclone.conf"
+          rm -f "$RCLONE_CFG"
+          printf '%s\n' "$RCLONE_CONF" > "$RCLONE_CFG" || {
+            echo "::warning::Không ghi được $RCLONE_CFG -> nhường cho Gofile"
+            exit 1
+          }
+          chmod 600 "$RCLONE_CFG"
 
           echo "Upload lên Google Drive: $DEST"
           # Google thường trả 429 "automated queries" khi upload lớn/chạy song song.
@@ -138,7 +150,7 @@ jobs:
           # -> là chặn theo IP/client chứ không phải hết quota, thử lại từ cùng
           # runner cũng vô ích. Vì vậy chỉ thử 2 lần rồi nhường cho Gofile, thay
           # vì 5 lần x 20s làm build chậm thêm 2 phút mà vẫn hỏng.
-          rclone copy "$ROM_ZIP_PATH" "$DEST" \
+          rclone --config "$RCLONE_CFG" copy "$ROM_ZIP_PATH" "$DEST" \
             --drive-chunk-size 128M \
             --drive-upload-cutoff 128M \
             --transfers 1 \
@@ -150,7 +162,7 @@ jobs:
             --retries-sleep 15s \
             --stats 30s --stats-one-line
 
-          LINK=$(rclone link "$DEST/$(basename "$ROM_ZIP_PATH")" 2>/dev/null || true)
+          LINK=$(rclone --config "$RCLONE_CFG" link "$DEST/$(basename "$ROM_ZIP_PATH")" 2>/dev/null || true)
           if [ -z "$LINK" ]; then
             echo "Upload xong nhưng không tạo được link chia sẻ"
             exit 1
@@ -165,6 +177,11 @@ jobs:
         env:
           GOFILE_TOKEN: ${{ secrets.GOFILE_TOKEN }}
         run: |
+          # Step này chỉ chạy khi Drive hỏng (steps.drive.outcome != success).
+          # Trước đây chuyện đó hoàn toàn im lặng: step Drive có
+          # continue-on-error nên run vẫn xanh, người đọc chỉ thấy link Gofile.
+          # Annotation dưới đây hiện thẳng trong phần Summary của run.
+          echo "::warning::Google Drive thất bại -> ROM đang ở Gofile. Xem log step 'Upload ROM to Google Drive' để biết lý do."
           set +e
           ROM_ZIP_PATH="out/$(cat bin/ddevice/output_zip.txt)"
           if [ ! -f "$ROM_ZIP_PATH" ]; then
