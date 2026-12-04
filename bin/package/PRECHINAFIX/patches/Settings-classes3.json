@@ -790,5 +790,54 @@
     ".end method"
    ]
   }
+ },
+ "com/android/settings/location/AgpsPreferenceController.smali": {
+  "methods": {
+   "public displayPreference(Landroidx/preference/PreferenceScreen;)V": [
+    ".method public displayPreference(Landroidx/preference/PreferenceScreen;)V",
+    "    .locals 3",
+    "",
+    "    invoke-super {p0, p1}, Lcom/android/settings/core/BasePreferenceController;->displayPreference(Landroidx/preference/PreferenceScreen;)V",
+    "",
+    "    const-string v0, \"assisted_gps\"",
+    "",
+    "    invoke-virtual {p1, v0}, Landroidx/preference/PreferenceGroup;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;",
+    "",
+    "    move-result-object p1",
+    "",
+    "    check-cast p1, Landroidx/preference/CheckBoxPreference;",
+    "",
+    "    iput-object p1, p0, Lcom/android/settings/location/AgpsPreferenceController;->mAgpsPreference:Landroidx/preference/CheckBoxPreference;",
+    "",
+    "    if-eqz p1, :cond_1",
+    "",
+    "    iget-object v0, p0, Lcom/android/settingslib/core/AbstractPreferenceController;->mContext:Landroid/content/Context;",
+    "",
+    "    invoke-virtual {v0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;",
+    "",
+    "    move-result-object v0",
+    "",
+    "    const-string v1, \"assisted_gps_enabled\"",
+    "",
+    "    const/4 v2, 0x0",
+    "",
+    "    invoke-static {v0, v1, v2}, Landroid/provider/Settings$Global;->getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I",
+    "",
+    "    move-result v0",
+    "",
+    "    const/4 v1, 0x1",
+    "",
+    "    if-ne v0, v1, :cond_0",
+    "",
+    "    move v2, v1",
+    "",
+    "    :cond_0",
+    "    invoke-virtual {p1, v2}, Landroidx/preference/TwoStatePreference;->setChecked(Z)V",
+    "",
+    "    :cond_1",
+    "    return-void",
+    ".end method"
+   ]
+  }
  }
 }
