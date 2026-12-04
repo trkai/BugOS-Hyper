@@ -75,6 +75,38 @@ MAIN_FOLDER="$work_dir/build/baserom/images"
 PDIR="$work_dir/bin/package/PRECHINAFIX/patches"
 TOOLS="$work_dir/bin/tools"
 
+# ---------------------------------------------------------------------------
+# Thư mục tạm: mỗi APK/jar giải nén ra một .prechina.XXXXXX (~90 MB).
+#
+# Bản cũ chỉ "rm -rf" trên nhánh lỗi. Build bị ngắt (Ctrl-C, CI timeout, runner
+# kill) hoặc exit giữa vòng lặp thì thư mục ở lại vĩnh viễn - đã gặp thật: 5
+# thư mục x 90 MB = 450 MB rác nằm trong repo.
+#
+# Danh sách ghi ra FILE, không dùng biến shell: new_tmpdir được gọi trong
+# "$(...)" - một subshell, gán biến ở đó không về được tiến trình cha.
+# ---------------------------------------------------------------------------
+TMPLIST="$work_dir/.prechina.tmpdirs"
+
+new_tmpdir() {
+    local t
+    t=$(mktemp -d "$work_dir/.prechina.XXXXXX") || return 1
+    printf '%s\n' "$t" >> "$TMPLIST"
+    printf '%s\n' "$t"
+}
+
+clean_tmpdirs() {
+    local t
+    [ -f "$TMPLIST" ] || return 0
+    while IFS= read -r t; do
+        [ -n "$t" ] && [ -d "$t" ] && rm -rf "$t"
+    done < "$TMPLIST"
+    rm -f "$TMPLIST"
+}
+
+trap clean_tmpdirs EXIT
+trap 'clean_tmpdirs; exit 130' INT
+trap 'clean_tmpdirs; exit 143' TERM
+
 log_msg() {
     if type patch &>/dev/null; then patch "$1"
     elif type mods &>/dev/null; then mods "$1"
@@ -341,7 +373,7 @@ apply_dex_patch() {
     local apk="$1" base="$2"; shift 2
     local apkname="${apk##*/}"
 
-    local tmp; tmp=$(mktemp -d "$work_dir/.prechina.XXXXXX") || return 1
+    local tmp; tmp=$(new_tmpdir) || return 1
 
     if ! python3 "$TOOLS/apk_dex_patch.py" unpack "$apk" "$tmp" >/dev/null 2>&1; then
         warn_msg "$apkname: unpack thất bại - bỏ qua"
@@ -416,7 +448,7 @@ apply_jar_patch() {
     local jar="$1" base="$2"
     local name="${jar##*/}"
 
-    local tmp; tmp=$(mktemp -d "$work_dir/.prechina.XXXXXX") || return 1
+    local tmp; tmp=$(new_tmpdir) || return 1
     if ! python3 "$TOOLS/apk_dex_patch.py" unpack "$jar" "$tmp" >/dev/null 2>&1; then
         warn_msg "$name: unpack thất bại - bỏ qua"
         rm -rf "$tmp"; return 1
