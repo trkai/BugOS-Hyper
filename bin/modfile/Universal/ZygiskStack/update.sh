@@ -147,6 +147,11 @@ AR=$(grep -m1 '^zygisk_auto_reboot=' "$work_dir/config.env" 2>/dev/null | cut -d
 [ "$AR" = "false" ] && AR=0 || AR=1
 printf '%s\n' "$AR" > "$DST/auto_reboot"
 
+# Cờ giữ bật "Độ chính xác của vị trí" sau mỗi lần boot.
+LF=$(grep -m1 '^location_accuracy_force=' "$work_dir/config.env" 2>/dev/null | cut -d= -f2 | tr -d ' \r\n')
+[ "$LF" = "false" ] && LF=0 || LF=1
+printf '%s\n' "$LF" > "$DST/location_force"
+
 # ---------------------------------------------------------------------------
 # fs_config: giữ 0755 cho script dưới /system/bin (fspatch.py mặc định ép 0750)
 # ---------------------------------------------------------------------------
@@ -184,4 +189,4 @@ n_zip=$(find "$DST" -maxdepth 1 -name '*.zip' | wc -l | tr -d ' ')
 
 mods "ZygiskStack: ZygiskNext + AlwaysStrong + Vector -> /system/etc/bugos/modules"
 mods "ZygiskStack: HyperIsland -> product/app/HyperIsland/HyperIsland.apk ($APP_VER)"
-mods "ZygiskStack: tự cài ở lần boot đầu, auto_reboot=$AR"
+mods "ZygiskStack: tự cài ở lần boot đầu, auto_reboot=$AR, location_force=$LF"

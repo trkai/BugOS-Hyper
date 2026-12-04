@@ -22,6 +22,32 @@ echo "=== $(date '+%F %T') bugos-zygisk ==="
 MODDIR=/data/adb/modules
 SRC=/system/etc/bugos/modules
 
+# ---------------------------------------------------------------------------
+# Giữ "Độ chính xác của vị trí" (Google Location Accuracy) luôn BẬT.
+#
+# VÌ SAO CẦN: trên bản Settings của ROM này, AgpsPreferenceController.updateState
+# KHÔNG được gọi khi mở trang - đã kiểm trên máy thật: assisted_gps_enabled=1
+# nhưng nút luôn vẽ TẮT. Người dùng mở ra thấy tắt, bấm cho bật, thoát vào lại
+# thấy tắt, nên tưởng không bật được (và nếu bấm lần nữa thì thật sự tắt).
+# Giá trị thật vẫn đúng và location vẫn chạy (network/fused/gps đều enabled).
+# Script này chỉ bảo đảm giá trị = 1 sau mỗi lần boot, kể cả khi lỡ bấm tắt.
+#
+# Đây là bug hiển thị của Settings Xiaomi, KHÔNG phải do bản vá ROM: các patch
+# location của repo chỉ nằm trong miui-services (system_server), không đụng UI.
+#
+# Tắt hành vi này: config.env -> location_accuracy_force=false, build lại.
+# ---------------------------------------------------------------------------
+if [ "$(cat "$SRC/location_force" 2>/dev/null)" != "0" ]; then
+    if [ "$(settings get global assisted_gps_enabled 2>/dev/null)" != "1" ]; then
+        settings put global assisted_gps_enabled 1 2>/dev/null \
+            && echo "location: bật assisted_gps_enabled"
+    fi
+    if [ "$(settings get secure network_location_opt_in 2>/dev/null)" != "1" ]; then
+        settings put secure network_location_opt_in 1 2>/dev/null \
+            && echo "location: bật network_location_opt_in"
+    fi
+fi
+
 # Đã cài đủ thì thôi. Chạy lại mỗi lần boot cũng không sao.
 if [ -f "$MODDIR/zygisksu/module.prop" ] && [ -f "$MODDIR/tricky_store/module.prop" ] \
    && [ -f "$MODDIR/zygisk_vector/module.prop" ]; then
