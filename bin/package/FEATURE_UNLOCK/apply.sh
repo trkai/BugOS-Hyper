@@ -103,12 +103,54 @@ command -v python3 >/dev/null || { warn_msg "không có python3 - bỏ qua"; exi
 # Cách xử lý: đọc tên class từ log, xoá file smali của nó rồi thử lại MỘT lần.
 # Chỉ xoá khi class đó KHÔNG nằm trong bảng patch - mất patch còn tệ hơn hỏng.
 # ---------------------------------------------------------------------------
+# Xoá sẵn cây test của Compose khỏi cây smali.
+#
+# platform/test/motion/... là hạ tầng test lọt vào APK production của Xiaomi;
+# smali không dựng lại được một số class trong đó nên CẢ dex hỏng, kéo theo
+# toàn bộ bản vá của file. Bỏ cả cây một lần: nhanh hơn 6-40 vòng lặp và nhất
+# quán hơn - bỏ nửa vời một thư viện test còn tệ hơn bỏ hẳn.
+#
+# Class nằm trong bảng patch thì giữ lại, đúng chốt an toàn như vòng lặp chính.
+drop_test_tree() {
+    local src="$1" pj="$2"
+    local tree="$src/platform/test"
+    local f rel n=0 kept=0
+
+    [ -d "$tree" ] || return 0
+
+    while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        rel="${f#$src/}"
+        if [ -f "$pj" ] && grep -qF "\"$rel\"" "$pj" 2>/dev/null; then
+            kept=$((kept + 1))
+            warn_msg "  giữ '$rel' - nằm trong bảng patch"
+            continue
+        fi
+        if rm -f "$f"; then
+            n=$((n + 1))
+        fi
+    done < <(find "$tree" -type f -name '*.smali' 2>/dev/null)
+
+    if [ "$n" -gt 0 ]; then
+        warn_msg "  xoá cây platform/test/ ($n file) - hạ tầng test, không chạy trên máy thật"
+    fi
+    # Chỉ dọn thư mục khi không còn file nào phải giữ.
+    if [ "$kept" -eq 0 ]; then
+        rm -rf "$tree" 2>/dev/null
+    fi
+    return 0
+}
+
 smali_with_retry() {
     local src="$1" out="$2" log="$3" pj="$4"
     # Trần 40, không phải 12: build 04/12/2026 bỏ 6 class trong 60 giây và vẫn
     # chưa hết họ platform/test/motion/... Mỗi vòng ~10 giây nên 40 vòng vẫn
     # rẻ hơn nhiều so với một build 40 phút chết ở vòng 13.
     local attempt=0 max=40 cls f bak stem inner ibase prev=""
+
+    # Dọn cây test trước khi lắp lần đầu: nếu để vòng lặp tự nhặt thì mỗi class
+    # tốn ~8 giây và có nguy cơ chạm trần.
+    drop_test_tree "$src" "$pj"
 
     # VÒNG LẶP, không phải một lần thử.
     #

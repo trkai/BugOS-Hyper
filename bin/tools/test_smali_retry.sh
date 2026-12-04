@@ -26,9 +26,18 @@ fail() { printf '  [FAIL] %s\n' "$1"; FAIL=$((FAIL + 1)); }
 [ -f "$APPLY" ] || { echo "khong thay $APPLY"; exit 1; }
 
 # ------------------------------------------------------- rut ham tu apply.sh
-awk '/^smali_with_retry\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$APPLY" > "$WORK/func.sh"
-if ! grep -q 'smali_with_retry()' "$WORK/func.sh"; then
-    echo "khong rut duoc smali_with_retry tu $APPLY"
+# Rút theo tên: thêm hàm mới vào apply.sh thì khai báo thêm ở đây, không phải
+# sửa awk.
+extract_fn() {
+    awk -v fn="$1" '
+        $0 == fn "() {" { f = 1 }
+        f { print }
+        f && $0 == "}" { exit }
+    ' "$APPLY"
+}
+{ extract_fn drop_test_tree; extract_fn smali_with_retry; } > "$WORK/func.sh"
+if ! grep -q 'smali_with_retry()' "$WORK/func.sh" || ! grep -q 'drop_test_tree()' "$WORK/func.sh"; then
+    echo "khong rut duoc day du ham tu $APPLY"
     exit 1
 fi
 
@@ -139,6 +148,18 @@ RC=$(STUB_MODE=line run_case "$E" "$WORK/e.dex" "$WORK/empty.json" "$WORK/e.log"
 [ -f "$E/com/example/KeepMe.smali" ] && pass "class duoc GIU" || fail "class bi xoa - sai"
 grep -q '^bỏ class' "$WORK/last.out" && fail "le ra khong bo class nao" || pass "khong bo class nao"
 grep -q '^[[:space:]]*\.line ' "$E/com/example/KeepMe.smali" && fail "van con .line" || pass "da bo .line"
+
+echo "== F. cay platform/test/ bi don TRUOC khi lap =="
+F="$WORK/f"; mkdir -p "$F/com/example" "$F/platform/test/motion/compose"
+printf '.class public Lcom/example/Good;\n.super Ljava/lang/Object;\n' > "$F/com/example/Good.smali"
+printf '.class public Lplatform/test/motion/Bad1;\n' > "$F/platform/test/motion/bad1.smali"
+printf '.class public Lplatform/test/motion/Bad2;\n' > "$F/platform/test/motion/compose/bad2.smali"
+RC=$(run_case "$F" "$WORK/f.dex" "$WORK/empty.json" "$WORK/f.log")
+[ "$RC" -eq 0 ] && pass "rc 0 (lap duoc ngay lan dau)" || fail "rc $RC (mong doi 0)"
+[ -d "$F/platform/test" ] && fail "cay platform/test van con" || pass "da xoa ca cay platform/test/"
+grep -q 'xoá cây platform/test/' "$WORK/last.out" && pass "co dong thong bao" || fail "thieu thong bao"
+grep -q '^bỏ class' "$WORK/last.out" && fail "van phai bo tung class - chua don cay" || pass "khong con bo tung class"
+[ -f "$F/com/example/Good.smali" ] && pass "class ngoai cay con nguyen" || fail "xoa nham class khac"
 
 echo
 if [ "$FAIL" -eq 0 ]; then
