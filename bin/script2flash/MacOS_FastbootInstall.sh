@@ -34,13 +34,14 @@ ACT_IMG_KEY="${XDG_CACHE_HOME:-$HOME/.cache}/bugos/image.key"
 IMG_DECRYPTED=0
 cleanup_images() {
     if [ "$IMG_DECRYPTED" = "1" ]; then
-        # Xoa vai GB image da giai ma. Chay qua trap EXIT nen truoc day khong in
-        # gi, de tuong la installer treo sau khi bam Enter.
-        say "Đang dọn file ảnh tạm (vài GB) - có thể mất vài phút..."
         rm -f images/*.img super.img *.img.zst 2>/dev/null
     fi
 }
-trap cleanup_images EXIT
+# Don o TIEN TRINH NEN. Ban cu goi dong bo qua trap EXIT nen sau khi bam Enter
+# van phai ngoi doi vai phut xoa vai GB - trong khi may con dang boot 10-15 phut.
+# "&" tao mot fork (van giu duoc ham nay) roi tra quyen dieu khien ngay; shell
+# khong tu gui SIGHUP cho job nen khi thoat, nen no chay tiep sau khi script xong.
+trap 'cleanup_images >/dev/null 2>&1 &' EXIT
 
 ensure_fastboot() {
     if command -v fastboot >/dev/null 2>&1; then
@@ -309,6 +310,9 @@ fi
 
 # Luot da duoc tru truoc khi flash, nen o day chi con reboot.
 $FASTBOOT reboot
+if [ "$IMG_DECRYPTED" = "1" ]; then
+    say "File ảnh tạm sẽ được dọn ở tiến trình nền - không cần chờ."
+fi
 hr
 read -r -p "Nhấn Enter để thoát... " _
 exit 0

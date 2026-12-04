@@ -2,6 +2,20 @@
 chcp 65001 >nul 2>&1
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
+
+rem ---------------------------------------------------------------------------
+rem Nhanh "don dep ngam": tien trinh con do chinh file nay khoi tao (xem
+rem :CLEANUP_IMAGES) sau khi da reboot may, de xoa vai GB image ma KHONG bat
+rem nguoi dung ngoi doi. Phai dat TRUOC mode/color/title va truoc moi buoc
+rem kiem tra moi truong, neu khong cua so con se nhay va chay lai ca installer.
+rem ---------------------------------------------------------------------------
+if /I "%~1"=="__BG_CLEAN__" (
+    del /q "images\*.img" >nul 2>&1
+    del /q "super.img" >nul 2>&1
+    del /q "*.img.zst" >nul 2>&1
+    exit /b 0
+)
+
 mode con: cols=92 lines=34 >nul 2>&1
 color 0B
 title Classic ROM Installer
@@ -188,7 +202,7 @@ if "!IMG_ENC!"=="1" (
     echo   [OK] Đã lấy khóa giải mã.
     !PSCMD! "!ACT_PS!" decrypt-tree -Root . -KeyFile "!ACT_IMG_KEY!" -BuildId "!BUILD_ID!" -KeepEncrypted
     if errorlevel 1 (
-        call :CLEANUP_IMAGES
+        call :CLEANUP_IMAGES now
         color 0E
         echo   [X] Giải mã image thất bại.
         pause
@@ -283,14 +297,25 @@ pause
 endlocal
 exit /b 0
 
+rem ---------------------------------------------------------------------------
+rem Don image o TIEN TRINH NEN: khoi tao lai chinh file nay voi co __BG_CLEAN__,
+rem cua so thu nho, roi tra quyen dieu khien ngay.
+rem
+rem Vi sao khong xoa truc tiep o day: ban cu xoa DONG BO nen phai ngoi doi vai
+rem phut SAU khi may da reboot - trong khi may con dang boot 10-15 phut. Tach
+rem tien trinh thi may boot va PC don chay song song, nguoi dung bam phim thoat
+rem duoc ngay.
+rem ---------------------------------------------------------------------------
 :CLEANUP_IMAGES
-if not "!IMG_ENC!"=="1" goto :CLEANUP_DONE
-rem Xoa vai GB image da giai ma. Tren Windows viec nay chay NGAY TRUOC "Press any
-rem key", khong in gi, nen rat de tuong la installer bi treo.
-echo   Đang dọn file ảnh tạm (vài GB) - có thể mất vài phút...
-del /q "images\*.img" >nul 2>&1
-del /q "super.img" >nul 2>&1
-del /q "*.img.zst" >nul 2>&1
-echo   [OK] Đã dọn xong.
-:CLEANUP_DONE
+if not "!IMG_ENC!"=="1" exit /b 0
+rem "now": nhanh LOI (giai ma that bai). Xoa DONG BO vi cua so sap dong - chay
+rem nen thi tien trinh con bi giet giua luc xoa, de lai rac.
+if /I "%~1"=="now" (
+    del /q "images\*.img" >nul 2>&1
+    del /q "super.img" >nul 2>&1
+    del /q "*.img.zst" >nul 2>&1
+    exit /b 0
+)
+echo   File ảnh tạm (vài GB) đang được dọn ở tiến trình nền.
+start "" /min "%~f0" __BG_CLEAN__
 exit /b 0
