@@ -16,8 +16,21 @@
 # Mọi thứ ghi vào /data/local/tmp/bugos-zygisk.log để còn chẩn đoán được.
 # ---------------------------------------------------------------------------
 LOG=/data/local/tmp/bugos-zygisk.log
+# `exec` là built-in đặc biệt: nếu chuyển hướng thất bại thì shell THOÁT NGAY,
+# không một dòng log nào. Đó là kiểu hỏng tệ nhất - service oneshot "chạy xong"
+# trong im lặng, không cài gì, và init.svc chỉ hiện "stopped" như bình thường.
+# Trên máy thật đã gặp đúng cảnh này: /data/local/tmp không ghi được (hoặc bị
+# dọn) là mất toàn bộ dấu vết, Vector không được cài, Dynamic Island chết mà
+# không ai biết vì sao.
+# Nên: THỬ ghi trong một subshell trước. Hỏng thì đổi đích sang kmsg - kmsg
+# luôn có và sống sót qua mọi lần dọn /data. Phải thử trong subshell vì `exec`
+# là built-in đặc biệt: chuyển hướng thất bại là shell thoát ngay, nằm trong
+# `if !` cũng không cứu được ở mọi shell.
+if ! ( : >>"$LOG" ) 2>/dev/null; then
+    LOG=/dev/kmsg
+fi
 exec >>"$LOG" 2>&1
-echo "=== $(date '+%F %T') bugos-zygisk ==="
+echo "=== $(date '+%F %T') bugos-zygisk (log: $LOG) ==="
 
 MODDIR=/data/adb/modules
 SRC=/system/etc/bugos/modules
