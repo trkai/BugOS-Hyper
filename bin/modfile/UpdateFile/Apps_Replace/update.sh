@@ -2,7 +2,8 @@
 # ---------------------------------------------------------------------------
 # Thay app hệ thống bằng bản APK có sẵn trong apks/
 #
-# Áp cho mọi phiên bản HyperOS (OS3 / OS4 ...), vì chỉ thay file APK.
+# Chỉ áp cho OS3 và OS4. APK trong apks/ được dựng cho HyperOS 3/4; chép vào
+# bản cũ hơn (MIUI14, OS1, OS2) thì app chạy trên framework khác -> hỏng.
 #
 # Cách tìm app đích: đọc AndroidManifest.xml của từng APK trong images và so
 # khớp TÊN PACKAGE, không dựa vào tên thư mục (MIUIGallery / Weather / ... đổi
@@ -30,6 +31,10 @@ if [ ! -d "$MAIN_FOLDER" ]; then
     warn "Apps_Replace: không thấy images - bỏ qua"
     exit 0
 fi
+
+# Chỉ OS3/OS4: APK trong apks/ dựng cho HyperOS 3/4, chép vào bản cũ thì app
+# chạy trên framework khác -> hỏng.
+require_os OS3 OS4
 
 shopt -s nullglob
 apks=("$SRC_DIR"/apks/*.apk)

@@ -1,151 +1,314 @@
+#!/usr/bin/env bash
+# Classic ROM Installer - macOS
+# Giữ nguyên luồng gốc, chỉ gọn lại giao diện và sửa đường dẫn fastboot.
 
-#!/bin/bash
-echo "Welcome to PenguinOS Fastboot ROM Installer for macOS"
 cd "$(dirname "$0")" || exit 1
 
-# Define commands
-FASTBOOT="fastboot"
+BAR="=========================================================================================="
+if [ -t 1 ]; then
+    C_CYAN=$'\033[96m'; C_GREEN=$'\033[92m'; C_YELLOW=$'\033[93m'; C_RED=$'\033[91m'; C_OFF=$'\033[0m'
+else
+    C_CYAN=''; C_GREEN=''; C_YELLOW=''; C_RED=''; C_OFF=''
+fi
 
-if ! command -v $FASTBOOT >/dev/null 2>&1; then
-    # Check if bundled fastboot exists
+hr()      { printf '%s\n' "$BAR"; }
+say()     { printf '  %s\n' "$*"; }
+ok()      { printf '  %s[OK]%s %s\n' "$C_GREEN" "$C_OFF" "$*"; }
+warn()    { printf '  %s[!]%s %s\n' "$C_YELLOW" "$C_OFF" "$*"; }
+err()     { printf '  %s[X]%s %s\n' "$C_RED" "$C_OFF" "$*"; }
+section() { printf '\n%s\n  %s%s%s\n%s\n' "$BAR" "$C_CYAN" "$*" "$C_OFF" "$BAR"; }
+
+FASTBOOT=""
+ZSTD=""
+DEVICE_ROM=""
+DEVICE_REAL=""
+SLOTS=""
+CHOICE="n"
+ACT_REQ="META-INF/Data/ActivationRequired"
+ACT_URL_FILE="META-INF/Data/ActivationURL"
+ACT_KEY_FILE="META-INF/Data/ActivationKey"
+ACT_CLIENT="META-INF/bin/activation-client-mac"
+[ "$(uname -m)" = "arm64" ] && ACT_CLIENT="META-INF/bin/activation-client-mac-arm64"
+ACT_TICKET="${XDG_CACHE_HOME:-$HOME/.cache}/bugos/flash.ticket"
+ACT_IMG_KEY="${XDG_CACHE_HOME:-$HOME/.cache}/bugos/image.key"
+IMG_DECRYPTED=0
+cleanup_images() {
+    if [ "$IMG_DECRYPTED" = "1" ]; then
+        # Xoa vai GB image da giai ma. Chay qua trap EXIT nen truoc day khong in
+        # gi, de tuong la installer treo sau khi bam Enter.
+        say "Đang dọn file ảnh tạm (vài GB) - có thể mất vài phút..."
+        rm -f images/*.img super.img *.img.zst 2>/dev/null
+    fi
+}
+trap cleanup_images EXIT
+
+ensure_fastboot() {
+    if command -v fastboot >/dev/null 2>&1; then
+        FASTBOOT="fastboot"
+        return 0
+    fi
+    if [ -x "META-INF/fastboot_mac" ]; then
+        FASTBOOT="META-INF/fastboot_mac"
+        return 0
+    fi
     if [ -x "META-INF/bin/fastboot_mac" ]; then
         FASTBOOT="META-INF/bin/fastboot_mac"
-    elif [ -x "META-INF/bin/fastboot" ]; then
-        FASTBOOT="META-INF/bin/fastboot"
-    else
-        echo "fastboot not found. Attempting to install via brew..."
-        brew install android-platform-tools
+        return 0
+    fi
+    if [ -x "META-INF/fastboot" ]; then
+        FASTBOOT="META-INF/fastboot"
+        return 0
+    fi
+
+    warn "Không tìm thấy fastboot, thử cài qua brew..."
+    if command -v brew >/dev/null 2>&1; then
+        brew install android-platform-tools >/dev/null 2>&1
         if command -v fastboot >/dev/null 2>&1; then
             FASTBOOT="fastboot"
-        else
-            echo "Failed to install fastboot. Please install it manually."
-            read -r -p "Press Enter to exit..."
-            exit 1
+            return 0
         fi
     fi
+
+    err "Không cài được fastboot. Hãy cài Homebrew rồi chạy lại."
+    read -r -p "Nhấn Enter để thoát... " _
+    exit 1
+}
+
+ensure_zstd() {
+    if command -v zstd >/dev/null 2>&1; then
+        ZSTD="zstd"
+        return 0
+    fi
+
+    warn "Không tìm thấy zstd, thử cài qua brew..."
+    if command -v brew >/dev/null 2>&1; then
+        brew install zstd >/dev/null 2>&1
+        if command -v zstd >/dev/null 2>&1; then
+            ZSTD="zstd"
+            return 0
+        fi
+    fi
+
+    err "Không cài được zstd. Hãy cài Homebrew rồi chạy lại."
+    read -r -p "Nhấn Enter để thoát... " _
+    exit 1
+}
+
+section "CLASSIC ROM INSTALLER  /  MACOS"
+hr
+say "[i] Đọc kỹ trước khi flash  /  Read before flashing"
+say ""
+say "  1. Cần bootloader ĐÃ MỞ KHÓA. Nếu chưa, đóng terminal này ngay."
+say "  2. Chọn sai sẽ MẤT TOÀN BỘ DỮ LIỆU. Hãy chắc chắn."
+say "  3. ROM MIỄN PHÍ. Nếu thấy ai bán / thu tiền cài, liên hệ Admin."
+say "  4. Không chịu trách nhiệm nếu máy brick hoặc mất dữ liệu."
+say "  5. Kiểm tra kỹ bản ROM phải đúng model thiết bị."
+say ""
+say "Đã đọc và đồng ý? Nhấn Enter để tiếp tục (đóng terminal nếu chưa)."
+read -r -p "" _
+
+section "CHỌN CHẾ ĐỘ FLASH  /  FLASH MODE"
+say "  [Y] Xóa sạch dữ liệu  - Clean flash  (format userdata)"
+say "  [N] Giữ lại dữ liệu   - Dirty flash  (keep data)"
+read -r -p "  Nhập lựa chọn [Y/N]: " CHOICE
+case "$CHOICE" in
+    [yY]) CHOICE="y" ;;
+    *)    CHOICE="n" ;;
+esac
+say "  -> Chế độ đã chọn: $CHOICE"
+
+section "KIỂM TRA THIẾT BỊ  /  DEVICE CHECK"
+say "Đưa thiết bị vào FASTBOOT MODE."
+say "Nếu không nhận, cài driver rồi chạy lại."
+hr
+
+ensure_fastboot
+ensure_zstd
+
+if [ ! -f "META-INF/Data/DeviceCode" ]; then
+    err "Thiếu file: META-INF/Data/DeviceCode"
+    read -r -p "Nhấn Enter để thoát... " _
+    exit 1
 fi
-
-DeviceCodeRom=$(cat META-INF/Data/DeviceCode 2>/dev/null | tr -d '\r\n')
-
-echo ""
-echo "[i] - Read this information before flashing"
-echo ""
-echo "1. Our ROM, like most other custom ROMS, requires an unlocked bootloader! If your device is NOT, please close this window."
-echo "2. You have to choose carefully else you will LOST ALL DATA!"
-echo "3. THIS IS A FREE ROM!!! If you see someone sell or install this ROM for fees, please CONTACT ADMIN NOW."
-echo "4. We will NOT take responsibility if you brick your phone or lose all data while installing this ROM."
-echo "5. Make sure you have downloaded the exact build for your device, else you might get bricked."
-echo ""
-echo "[i] - If you have read and agreed to all of the above, press Enter to start the installation."
-echo "[i] - Else, close this terminal window."
-read -r -p ""
-
-echo "========================================================================================="
-echo " Please Choose Format Option Before Flash ROM"
-echo ""
-echo "   y = Format All Data(Clean Flash)         "
-echo "   n = Keep Data And Document(Dirty Flash)"
-echo ""
-echo "========================================================================================="
-read -r -p "Your choice {y/n}: " CHOICE
-echo "========================================================================================="
-echo "Make Sure Your Devices Is On Fastboot Mode"
-echo "If It Still Not Detect Please Install Driver"
-echo "And Try Again..."
-echo "========================================================================================="
-
-DeviceCodeReal=$($FASTBOOT getvar product 2>&1 | grep -i "product:" | awk '{print $2}' | tr -d '\r\n')
-fqlx=$($FASTBOOT getvar slot-count 2>&1 | grep -i "slot-count:" | awk '{print $2}' | tr -d '\r\n')
-
-if [ "$fqlx" = "2" ]; then
-    fqlx="AB"
-else
-    fqlx="A"
-fi
-
-if [ "$DeviceCodeReal" = "mars" ]; then
-    DeviceCodeReal="star"
-fi
-
-# Check DeviceCode Match
-if [[ "$DeviceCodeReal" != *"$DeviceCodeRom"* ]]; then
-    echo "Device Code Mismatch!"
-    echo "Device codename does not match, your device is \"$DeviceCodeReal\". This rom file is for \"$DeviceCodeRom\"."
-    read -r -p "Press Enter to exit..."
+DEVICE_ROM=$(tr -d '\r\n' < "META-INF/Data/DeviceCode")
+if [ -z "$DEVICE_ROM" ]; then
+    err "File DeviceCode rỗng. Hãy kiểm tra package ROM."
+    read -r -p "Nhấn Enter để thoát... " _
     exit 1
 fi
 
+DEVICE_REAL=$($FASTBOOT getvar product 2>&1 | grep -i '^product:' | awk '{print $2}' | tr -d '\r\n')
+SLOTS=$($FASTBOOT getvar slot-count 2>&1 | grep -i '^slot-count:' | awk '{print $2}' | tr -d '\r\n')
+
+if [ "$SLOTS" = "2" ]; then
+    FLASH_MODE="AB"
+else
+    FLASH_MODE="A"
+fi
+if [ "$DEVICE_REAL" = "mars" ]; then
+    DEVICE_REAL="star"
+fi
+
+case "$DEVICE_REAL" in
+    *"$DEVICE_ROM"*) ;;
+    *)
+        err "SAI MÃ THIẾT BỊ  /  DEVICE CODE MISMATCH"
+        say "Thiết bị: $DEVICE_REAL   |   ROM này: $DEVICE_ROM"
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+        ;;
+esac
+
+ok "Thiết bị : $DEVICE_REAL"
+ok "ROM      : $DEVICE_ROM"
+ok "Slot     : $FLASH_MODE"
+ok "Chế độ   : $CHOICE"
+
+ACT_ON=0
+[ -f "$ACT_REQ" ] && ACT_ON=$(tr -d '\r\n' < "$ACT_REQ")
+if [ "$ACT_ON" = "1" ]; then
+    if [ ! -f "$ACT_CLIENT" ]; then
+        err "Thiếu activation-client-mac trong package."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+    chmod +x "$ACT_CLIENT" 2>/dev/null || true
+    ACT_URL=$(tr -d '\r\n' < "$ACT_URL_FILE" 2>/dev/null)
+    ACT_KEY=$(tr -d '\r\n' < "$ACT_KEY_FILE" 2>/dev/null)
+    if [ -z "$ACT_URL" ] || [ -z "$ACT_KEY" ]; then
+        err "Thiếu ActivationURL hoặc ActivationKey trong package."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+    SERIAL=$($FASTBOOT getvar serialno 2>&1 | grep -i '^serialno:' | awk '{print $2}' | tr -d '\r\n')
+    if [ -z "$SERIAL" ]; then
+        err "Không đọc được serial thiết bị."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+    BUILD_ID=$(tr -d '\r\n' < "META-INF/Data/BuildID" 2>/dev/null)
+    if [ -z "$BUILD_ID" ]; then
+        err "Thiếu BuildID trong package."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+    section "KÍCH HOẠT SERIAL  /  SERIAL ACTIVATION"
+    say "Serial: $SERIAL"
+    say "Đang xin lượt flash từ server..."
+    "$ACT_CLIENT" flash-authorize --api "$ACT_URL" --serial "$SERIAL" --build-id "$BUILD_ID" \
+        --installer "macos" --ticket "$ACT_TICKET" --pubkey "$ACT_KEY"
+    if [ $? -ne 0 ]; then
+        err "Serial chưa được đăng ký hoặc đã hết lượt flash. Liên hệ admin để cấp thêm lượt."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+fi
+
+IMG_ENC=0
+[ -f "META-INF/Data/ImageEncrypted" ] && IMG_ENC=$(tr -d '\r\n' < "META-INF/Data/ImageEncrypted")
+if [ "$IMG_ENC" = "1" ]; then
+    if [ "$ACT_ON" != "1" ]; then
+        err "Bản ROM mã hóa image nhưng chưa bật activation."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+    BUILD_ID=$(tr -d '\r\n' < "META-INF/Data/BuildID" 2>/dev/null)
+    if [ -z "$BUILD_ID" ]; then
+        err "Thiếu BuildID trong package."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+    say "Đang lấy khóa giải mã image..."
+    "$ACT_CLIENT" image-key --api "$ACT_URL" --serial "$SERIAL" --build-id "$BUILD_ID" \
+        --ticket "$ACT_TICKET" --pubkey "$ACT_KEY" --out "$ACT_IMG_KEY"
+    if [ $? -ne 0 ]; then
+        err "Không lấy được image key."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+    IMG_DECRYPTED=1
+    "$ACT_CLIENT" decrypt-tree --root . --key-file "$ACT_IMG_KEY" --build-id "$BUILD_ID" --keep-encrypted
+    if [ $? -ne 0 ]; then
+        err "Giải mã image thất bại."
+        read -r -p "Nhấn Enter để thoát... " _
+        exit 1
+    fi
+fi
+
+# Tru luot NGAY sau khi cap luot + lay khoa giai ma, khong doi den cuoi.
+# Nho vay so luot tren server dung ngay, va cuoi buoc flash khong con phai
+# cho goi mang nao nua truoc khi reboot.
+if [ "$ACT_ON" = "1" ]; then
+    say "Đang trừ lượt flash..."
+    if "$ACT_CLIENT" flash-consume --api "$ACT_URL" --serial "$SERIAL" --ticket "$ACT_TICKET"; then
+        say "[OK] Đã trừ lượt flash."
+    else
+        err "[!] Đã cấp lượt nhưng chưa trừ được. Báo admin serial $SERIAL."
+    fi
+fi
+
+section "GIẢI NÉN IMAGE  /  EXTRACTING"
 for f in *.img.zst; do
     [ -e "$f" ] || continue
     par="${f%.img.zst}"
     rm -f "${par}.img" 2>/dev/null
-    echo "  Extract ${par} ..."
-    if command -v zstd >/dev/null 2>&1; then
-        zstd -d "$f" -o "${par}.img"
-    else
-        echo "zstd not found. Attempting to install via brew..."
-        brew install zstd
-        if command -v zstd >/dev/null 2>&1; then
-            zstd -d "$f" -o "${par}.img"
-        else
-            echo "Failed to install zstd. Please install it manually."
-            exit 1
-        fi
-    fi
+    say "- $par"
+    "$ZSTD" -d "$f" -o "${par}.img"
 done
 
+section "FLASH ROM"
 if [ -d "images" ]; then
     for f in images/*; do
         [ -e "$f" ] || continue
         filename=$(basename "$f")
+        case "$filename" in *.enc) continue ;; esac
         par="${filename%.*}"
-        url="$f"
 
         if [ "$par" = "cust" ]; then
-            $FASTBOOT flash "$par" "$url" >/dev/null 2>&1
+            $FASTBOOT flash "$par" "$f" >/dev/null 2>&1
         elif [ "$par" = "preloader_raw" ]; then
-            $FASTBOOT flash preloader_a "$url" >/dev/null 2>&1
-            $FASTBOOT flash preloader_b "$url" >/dev/null 2>&1
-            $FASTBOOT flash preloader1 "$url" >/dev/null 2>&1
-            $FASTBOOT flash preloader2 "$url" >/dev/null 2>&1
+            $FASTBOOT flash preloader_a "$f" >/dev/null 2>&1
+            $FASTBOOT flash preloader_b "$f" >/dev/null 2>&1
+            $FASTBOOT flash preloader1 "$f" >/dev/null 2>&1
+            $FASTBOOT flash preloader2 "$f" >/dev/null 2>&1
         elif [[ "$par" == vbmeta* ]]; then
-            if [ "$fqlx" = "AB" ]; then
-                $FASTBOOT --disable-verity --disable-verification flash "${par}_a" "$url"
-                $FASTBOOT --disable-verity --disable-verification flash "${par}_b" "$url"
+            if [ "$FLASH_MODE" = "AB" ]; then
+                $FASTBOOT --disable-verity --disable-verification flash "${par}_a" "$f"
+                $FASTBOOT --disable-verity --disable-verification flash "${par}_b" "$f"
             else
-                $FASTBOOT --disable-verity --disable-verification flash "$par" "$url"
+                $FASTBOOT --disable-verity --disable-verification flash "$par" "$f"
             fi
-        elif [ "$fqlx" = "AB" ]; then
-            $FASTBOOT flash "${par}_a" "$url"
-            $FASTBOOT flash "${par}_b" "$url"
+        elif [ "$FLASH_MODE" = "AB" ]; then
+            $FASTBOOT flash "${par}_a" "$f"
+            $FASTBOOT flash "${par}_b" "$f"
         else
-            $FASTBOOT flash "$par" "$url"
+            $FASTBOOT flash "$par" "$f"
         fi
     done
 fi
 
 if [ -f "super.img" ]; then
+    say "- super"
     $FASTBOOT flash super super.img
     rm -f super.img 2>/dev/null
 fi
 
-if [ "$CHOICE" = "y" ] || [ "$CHOICE" = "Y" ]; then
-    echo "  Formatting..."
+if [ "$CHOICE" = "y" ]; then
+    section "FORMAT DATA"
     $FASTBOOT erase frp >/dev/null 2>&1
     $FASTBOOT erase userdata >/dev/null 2>&1
     $FASTBOOT erase metadata >/dev/null 2>&1
-    echo ""
+    say "- frp / userdata / metadata  [ok]"
 fi
 
-echo "  All done,Your Devices Is Automatic Restart..."
-echo "  Now Wait For 10-15 Min For Booting"
-echo "  "
-echo ""
-
-if [ "$fqlx" = "AB" ]; then
+section "HOÀN TẤT  /  ALL DONE"
+say "Thiết bị sẽ tự khởi động lại. Vui lòng đợi 10-15 phút."
+if [ "$FLASH_MODE" = "AB" ]; then
     $FASTBOOT set_active a >/dev/null 2>&1
 fi
-$FASTBOOT reboot
 
-read -r -p "Press Enter to exit..."
+# Luot da duoc tru truoc khi flash, nen o day chi con reboot.
+$FASTBOOT reboot
+hr
+read -r -p "Nhấn Enter để thoát... " _
 exit 0

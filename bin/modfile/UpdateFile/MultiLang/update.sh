@@ -1,6 +1,6 @@
 work_dir=${work_dir:-$(pwd)}
 MAIN_FOLDER="$work_dir/build/baserom/images"
-source $work_dir/functions.sh
+source "$work_dir/functions.sh"
 deviceTYPE=$(cat $work_dir/bin/ddevice/device_type.txt 2>/dev/null)
 rom_os=$(cat $work_dir/bin/ddevice/rom_os.txt 2>/dev/null | tr -d '\r\n ')
 
@@ -37,16 +37,22 @@ if [[ $deviceTYPE == "China" ]]; then
 
     mkdir -p $MAIN_FOLDER/product/overlay/
 
-    # 1. Chọn gói Overlay tương thích theo phiên bản HyperOS
-    # Cả OS3 và OS4 dùng CÙNG một họ overlay (ZK Multi, file BugOS.Multi.*).
-    # OS4 có thư mục riêng để sau này chỉnh riêng nếu cần; hiện nội dung giống hệt
-    # updatesource/ nên git chỉ lưu một bản (blob trùng nội dung).
-    if [[ "$rom_os" == "OS4" ]] || [[ "$rom_os" =~ ^OS[4-9] ]]; then
-        mods "OS4: overlay BugOS.Multi (thư mục updatesource_os4)"
-        cp -rf "$work_dir/bin/modfile/UpdateFile/MultiLang/updatesource_os4/"* "$MAIN_FOLDER/product/overlay/"
-    else
-        mods "Applying HyperOS/MIUI MultiLanguage Overlays (ZK Multi)..."
-        cp -rf $work_dir/bin/modfile/UpdateFile/MultiLang/updatesource/* $MAIN_FOLDER/product/overlay/
+    # 1. Gói Overlay (ZK Multi, file BugOS.Multi.*)
+    # Trước đây có hai thư mục: updatesource/ (OS3) và updatesource_os4/ (OS4).
+    # Đã kiểm tra 62 file của hai bên giống hệt nhau từng byte, nên chỉ giữ
+    # bản OS4 - tránh hai nguồn có thể lệch nhau về sau.
+    #
+    # Bộ CN3.1 (@zuri1503 × ProjectZK) so lại lần nữa: 61/62 file vẫn giống hệt
+    # bản OS4, CHỈ BugOS.Multi.SystemUI.apk khác (12.84 MB vs 12.82 MB) vì overlay
+    # này bám vào SystemUI của từng bản ROM. Nên updatesource_os3/ chỉ chứa đúng
+    # file khác biệt đó, không nhân bản 368 MB cho phần giống nhau.
+    mods "Applying BugOS.Multi overlay (updatesource_os4)"
+    cp -rf "$work_dir/bin/modfile/UpdateFile/MultiLang/updatesource_os4/"* "$MAIN_FOLDER/product/overlay/"
+
+    # OS3: ghi đè overlay SystemUI bằng bản CN3.1 (chép sau nên thắng).
+    if [ "$rom_os" = "OS3" ] && [ -d "$work_dir/bin/modfile/UpdateFile/MultiLang/updatesource_os3" ]; then
+        cp -rf "$work_dir/bin/modfile/UpdateFile/MultiLang/updatesource_os3/"* "$MAIN_FOLDER/product/overlay/"
+        mods "OS3: ghi đè BugOS.Multi.SystemUI bằng bản CN3.1"
     fi
 
     # 2. Thiết lập cấu hình vùng cho First-Boot OOBE
@@ -77,6 +83,7 @@ if [[ $deviceTYPE == "China" ]]; then
                 -e '/^ro\.miui\.cust_variant=/d'
                 -e '/^ro\.vendor\.audio\.spk\.clean=/d'
                 -e '/^persist\.sys\.zk\.multi=/d'
+                -e '/^persist\.sys\.bugos\.multi=/d'
             )
             [ "$KEEP_BUILD_REGION" = "true" ] || sed_args+=(-e '/^ro\.miui\.build\.region=/d')
 
@@ -105,7 +112,7 @@ if [[ $deviceTYPE == "China" ]]; then
                 [ "$KEEP_BUILD_REGION" = "true" ] || echo "ro.miui.build.region=global"
                 echo "ro.miui.cust_variant=vn"
                 echo "ro.vendor.audio.spk.clean=true"
-                echo "persist.sys.zk.multi=1"
+                echo "persist.sys.bugos.multi=1"
             } >> "$prop"
 
             # ROM China: nếu gốc không có build.region thì ghi thẳng "cn" thay vì
@@ -158,5 +165,5 @@ if [[ $deviceTYPE == "China" ]]; then
     }
     region_summary
 
-    mods "Done!"
+    debug "Done!"
 fi

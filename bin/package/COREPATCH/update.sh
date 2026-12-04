@@ -1,25 +1,33 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0
-
+# ---------------------------------------------------------------------------
+# COREPATCH dispatcher - bypass verify chữ ký APK trong framework.jar.
+#
+# Mỗi phiên bản Android có một thư mục riêng, entry point luôn là patch.sh:
+#
+#   13    -> A13/patch.sh   (MIUI 14)
+#   14    -> A14/patch.sh   (OS1)
+#   15    -> A15/patch.sh   (OS2)
+#   16    -> A16/patch.sh   (OS3)
+#   17    -> A17/patch.sh   (OS4)
+#
+# KHÔNG thêm nhánh "khác thì bỏ qua": thiếu bypass chữ ký thì mọi APK đã mod
+# (kể cả bộ de-China ở PRECHINAFIX) bị PackageManager từ chối nạp với lý do sai
+# chữ ký -> ROM không boot được. Thà dừng sớm và nói rõ.
+# ---------------------------------------------------------------------------
 work_dir=$(pwd)
-source $work_dir/functions.sh
-AndroidVER=$(cat $work_dir/bin/ddevice/androidver.txt)
+source "$work_dir/functions.sh"
+AndroidVER=$(cat $work_dir/bin/ddevice/androidver.txt 2>/dev/null | tr -d '\r\n ')
 
-if [[ $AndroidVER == "13" ]];then
-    bash $work_dir/bin/package/COREPATCH/jar_patcher_a13.sh
-elif [[ $AndroidVER == "14" ]];then
-    bash $work_dir/bin/package/COREPATCH/jar_patcher_a14.sh
-elif [[ $AndroidVER == "15" ]];then
-    bash $work_dir/bin/package/COREPATCH/jar_patcher_a15.sh
-elif [[ $AndroidVER == "16" ]];then
-    bash $work_dir/bin/package/COREPATCH/jar_patcher_a16.sh
-elif [[ $AndroidVER == "17" ]];then
-    # A17 dùng patcher riêng: API 37, smali 3.0.5, fail-fast (xem jar_patcher_a17.sh)
-    bash $work_dir/bin/package/COREPATCH/jar_patcher_a17.sh
-else
-    # Không được im lặng: thiếu nhánh ở đây = framework.jar không được bypass
-    # verify chữ ký -> mọi APK mod bị từ chối nạp -> ROM không boot được.
-    echo "[ERROR] COREPATCH: chưa có patcher cho Android '$AndroidVER' - DỪNG"
-    echo "[ERROR] Thêm bin/package/COREPATCH/jar_patcher_a${AndroidVER%%.*}.sh rồi build lại."
-    exit 1
-fi
+case "${AndroidVER%%.*}" in
+    17) bash $work_dir/bin/package/COREPATCH/A17/patch.sh ;;
+    16) bash $work_dir/bin/package/COREPATCH/A16/patch.sh ;;
+    15) bash $work_dir/bin/package/COREPATCH/A15/patch.sh ;;
+    14) bash $work_dir/bin/package/COREPATCH/A14/patch.sh ;;
+    13) bash $work_dir/bin/package/COREPATCH/A13/patch.sh ;;
+    *)
+        error "COREPATCH: không có patcher cho Android '$AndroidVER' - DỪNG"
+        error "Hỗ trợ: 13 (MIUI14), 14 (OS1), 15 (OS2), 16 (OS3), 17 (OS4)."
+        exit 1
+        ;;
+esac

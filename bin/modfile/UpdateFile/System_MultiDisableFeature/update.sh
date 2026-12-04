@@ -1,5 +1,5 @@
 work_dir=$(pwd)
-source $work_dir/functions.sh
+source "$work_dir/functions.sh"
 rom_os=$(cat $WORK_DIR/bin/ddevice/rom_os.txt)
 regionTYPE=$(cat $work_dir/bin/ddevice/device_type.txt)
 androidVER=$(cat $WORK_DIR/bin/ddevice/androidver.txt)
@@ -63,6 +63,7 @@ disable_privapp_control_enforce () {
 	sed -i "s/ro.control_privapp_permissions=enforce/ro.control_privapp_permissions=/g" $BuildProp2
 	sed -i "s/ro.control_privapp_permissions=enforce/ro.control_privapp_permissions=/g" $BuildProp3
     sed -i "s/ro.control_privapp_permissions=enforce/ro.control_privapp_permissions=/g" $BuildProp4
+    return 0
 }
 
 disable_privapp_control_disable () {
@@ -75,6 +76,7 @@ disable_privapp_control_disable () {
 	sed -i "s/ro.control_privapp_permissions=disable/ro.control_privapp_permissions=/g" $BuildProp2
 	sed -i "s/ro.control_privapp_permissions=disable/ro.control_privapp_permissions=/g" $BuildProp3
     sed -i "s/ro.control_privapp_permissions=disable/ro.control_privapp_permissions=/g" $BuildProp4
+    return 0
 }
 
 # Remove over volume alert
@@ -97,7 +99,7 @@ fix_themereset() {
         return 0
     fi
     sed -i '/on boot/a\'$'\n''    chmod 0731 \/data\/system\/theme' "$InitRC1"
-    mods "Done"
+    debug "Done"
 }
 
 # Tổng kết các prop ảnh hưởng RAM để nhìn được ngay trong log build
@@ -114,6 +116,10 @@ ram_summary() {
         [ -z "$v" ] && v=$(grep -m1 "^${k}=" "$p2" 2>/dev/null | cut -d= -f2- | tr -d '\r\n')
         [ -n "$v" ] && mods "  $k = $v"
     done
+    # Trả 0 tường minh: vòng lặp kết thúc bằng `[ -n "$v" ] && ...`, nên nếu
+    # prop CUỐI không tồn tại thì hàm trả 1 và dispatch_mods báo mod "lỗi"
+    # trong khi thực tế chỉ là ROM không khai báo prop đó.
+    return 0
 }
 
 disable_memory_extenstion

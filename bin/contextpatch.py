@@ -18,6 +18,11 @@ fix_permission = {
     "/vendor/lib64/libmicamera_hal_core.so":              "u:object_r:same_process_hal_file:s0",
     "/vendor/lib64/libmicamera_aidl_provider.so":         "u:object_r:same_process_hal_file:s0",
     "/vendor/lib64/com.qti.feature2.gs.sm8850.so":        "u:object_r:same_process_hal_file:s0",
+    # LunarisDolby: APK + XML nằm trong /product, system_server phải đọc được.
+    "/product/priv-app/LunarisDolby":                     "u:object_r:system_file:s0",
+    "/product/priv-app/LunarisDolby/":                    "u:object_r:system_file:s0",
+    "/product/etc/permissions/privapp-permissions-dolby.xml": "u:object_r:system_file:s0",
+    "/product/etc/sysconfig/hiddenapi-whitelist-dolby.xml":   "u:object_r:system_file:s0",
 }
 
 
