@@ -146,14 +146,28 @@ jobs:
           }
           chmod 600 "$RCLONE_CFG"
 
+          # --- Kiểm tra đường tới Drive TRƯỚC khi đẩy 3.8 GB ------------------
+          # 429 "automated queries" (trả về trang HTML của Google, không phải
+          # JSON lỗi API) là chặn theo IP của runner, không phải hết quota.
+          # Khi bị chặn, `copy` ném lỗi ngay sau khi mở kết nối, nhưng ta vẫn
+          # mất ~90 giây cho 2 lần thử + 15 giây nghỉ mới biết.
+          #
+          # Một lệnh `lsd` ở gốc remote rẻ hơn nhiều và cho cùng thông tin:
+          # liệt kê được nghĩa là IP chưa bị chặn. Dùng gốc remote chứ không
+          # dùng $DEST vì thư mục đích có thể chưa tồn tại ở lần chạy đầu.
+          REMOTE="${DEST%%:*}"
+          if ! rclone --config "$RCLONE_CFG" lsd "${REMOTE}:" >/dev/null 2>&1; then
+            echo "::warning::${REMOTE}: không truy cập được từ runner này (429 / IP block) -> nhường Gofile ngay"
+            exit 1
+          fi
+          echo "Drive truy cập được, bắt đầu upload."
+
           echo "Upload lên Google Drive: $DEST"
           # Google thường trả 429 "automated queries" khi upload lớn/chạy song song.
           # Giảm transfers/checkers + tpslimit để tránh bị chặn.
           #
-          # 429 dạng này trả về một trang HTML của Google, không phải JSON lỗi API
-          # -> là chặn theo IP/client chứ không phải hết quota, thử lại từ cùng
-          # runner cũng vô ích. Vì vậy chỉ thử 2 lần rồi nhường cho Gofile, thay
-          # vì 5 lần x 20s làm build chậm thêm 2 phút mà vẫn hỏng.
+          # Vẫn giữ 2 lần thử (không phải 5) vì preflight ở trên đã loại trường
+          # hợp bị chặn hẳn; 2 lần còn lại chỉ để chịu lỗi mạng thoáng qua.
           rclone --config "$RCLONE_CFG" copy "$ROM_ZIP_PATH" "$DEST" \
             --drive-chunk-size 128M \
             --drive-upload-cutoff 128M \
@@ -239,6 +253,19 @@ jobs:
 
           echo "Upload thành công! Link tải: $LINK"
           echo "DOWNLOAD_LINK=$LINK" >> "$GITHUB_ENV"
+
+      # Cả hai step upload đều continue-on-error. Trước đây nếu Drive VÀ Gofile
+      # cùng hỏng thì job vẫn XANH, Telegram vẫn báo "thành công" kèm link rỗng,
+      # còn file ROM thì đã bị Cleanup xoá - build xong mà không ai tải được.
+      # Step này biến đúng tình huống đó thành build ĐỎ để Failure Notification chạy.
+      - name: Verify the ROM is downloadable
+        if: success()
+        run: |
+          if [ -z "${DOWNLOAD_LINK:-}" ]; then
+            echo "::error::ROM không lên được cả Drive lẫn Gofile - không có link tải."
+            exit 1
+          fi
+          echo "ROM tải được tại: $DOWNLOAD_LINK"
 
       - name: Success Notification
         if: success()
