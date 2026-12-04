@@ -29,7 +29,8 @@ DST="$MAIN/system/system/etc/bugos/modules"
 
 [ -d "$MAIN" ] || { warn "ZygiskStack: chưa có images - bỏ qua"; exit 0; }
 
-for f in "$SRC"/NeoZygisk-*.zip "$SRC"/Vector-*.zip "$SRC/install.sh" "$SRC/README.txt"; do
+for f in "$SRC"/NeoZygisk-*.zip "$SRC"/Vector-*.zip "$SRC"/HyperIsland-*.apk \
+         "$SRC/install.sh" "$SRC/README.txt"; do
     [ -f "$f" ] || { error "ZygiskStack: thiếu $(basename "$f") - DỪNG"; exit 1; }
 done
 
@@ -48,5 +49,29 @@ install -m 0644 "$SRC/README.txt" "$DST"/README.txt || { error "ZygiskStack: ch�
 n_zip=$(find "$DST" -maxdepth 1 -name '*.zip' | wc -l | tr -d ' ')
 [ "$n_zip" -eq 2 ] || { error "ZygiskStack: chỉ có $n_zip/2 zip trong $DST"; exit 1; }
 
+# ---------------------------------------------------------------------------
+# HyperIsland: app thường (io.github.hyperisland v2.5.2), đặt sẵn ở product/app
+# để người dùng không phải cài tay.
+#
+# VÌ SAO product/app CHỨ KHÔNG PHẢI priv-app:
+#   App không xin quyền privileged nào. Đặt vào priv-app thì PackageManager sẽ
+#   đòi file privapp-permissions-*.xml cho mọi quyền signature|privileged mà
+#   manifest khai; thiếu file đó là app bị chặn ngay lúc boot, không phải lỗi
+#   lúc cài. product/app không có ràng buộc đó.
+#
+# KHÔNG cần ký lại: file giữ nguyên chữ ký của tác giả. Sửa APK là mất chữ ký
+# và với app hệ thống thì nó vẫn nạp được, nhưng không có lý do gì phải sửa.
+# ---------------------------------------------------------------------------
+APP_SRC=$(ls "$SRC"/HyperIsland-*.apk 2>/dev/null | head -n 1)
+APP_DIR="$MAIN/product/app/HyperIsland"
+mkdir -p "$APP_DIR" || { error "ZygiskStack: không tạo được $APP_DIR"; exit 1; }
+install -m 0644 "$APP_SRC" "$APP_DIR/HyperIsland.apk" \
+    || { error "ZygiskStack: chép HyperIsland.apk lỗi"; exit 1; }
+
+# Tên file phải khớp nội dung thật, nếu không lần sau đọc log sẽ tưởng nhầm
+# bản cũ. Lấy tên từ chính file nguồn.
+APP_VER=$(basename "$APP_SRC" .apk)
+
 mods "ZygiskStack: đã đóng gói NeoZygisk + Vector vào /system/etc/bugos/modules"
+mods "ZygiskStack: HyperIsland -> product/app/HyperIsland/HyperIsland.apk ($APP_VER)"
 mods "ZygiskStack: cài bằng 'su -c sh /system/etc/bugos/modules/install.sh'"

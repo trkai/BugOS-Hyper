@@ -18,10 +18,18 @@ Roi KHOI DONG LAI may. Sau khi reboot, mo app Vector (neu chua co thi cai
 manager.apk trong module) de bat cac module Xposed.
 
 SU DUNG VOI HYPERISLAND:
-  1. Cai HyperIsland-v2.5.2.apk nhu app thuong.
-  2. Mo Vector -> Modules -> bat HyperIsland.
-  3. Chon pham vi (scope): com.android.systemui, com.android.settings.
-  4. Khoi dong lai.
+  HyperIsland da duoc cai san trong ROM (product/app/HyperIsland), khong
+  phai cai them APK.
+
+  1. Chay install.sh o tren, roi KHOI DONG LAI may.
+  2. Mo app Vector (manager.apk trong module) -> Modules.
+  3. Bat HyperIsland trong danh sach.
+  4. Chon pham vi (scope): com.android.systemui, com.android.settings.
+  5. Khoi dong lai lan nua.
+
+  Neu Vector khong liet ke HyperIsland: do la app he thong. Thu xoa ban
+  cai san va cai lai bang APK thuong (trong /system/etc/bugos/modules
+  khong con APK, tai lai tu nguon phat hanh cua app).
 
 LUU Y:
   - Vector hook vao SystemUI. ROM nay da sua SystemUI (PRECHINAFIX +
