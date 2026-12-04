@@ -23,36 +23,6 @@
 #     VisualInterruptionDecisionProviderImplInjector.shouldPeek
 #     NotificationStatImpl$onAppStateDailyEvent$1.run
 #
-#   MIUISystemUIPlugin  classes2         1 method
-#     PromotedNotificationParamUtils.isNotificationPromotedOngoing
-#       -> trả FEATURE_DYNAMIC_ISLAND, bỏ hẳn đoạn reflection đọc cờ
-#          Notification.isPromotedOngoing()
-#
-#     ĐÂY LÀ MOD "MỌI THÔNG BÁO VÀO DYNAMIC ISLAND". Dynamic Island của
-#     HyperOS nằm ở MIUISystemUIPlugin.apk (/product/app/MIUISystemUIPlugin),
-#     KHÔNG phải MiuiSystemUI.apk. Cửa chặn duy nhất là method này, gọi từ
-#     FocusNotificationController.onNotificationPosted:
-#
-#       if (!isDynamicIslandLiveUpdateBlackList(pkg)
-#           && isNotificationPromotedOngoing(sbn)) promoted = true;
-#       if (hasCustomFocusView(sbn)
-#           || extras["miui.focus.param"] != null
-#           || promoted) -> vẽ island
-#       else "is not focus notification" -> bỏ
-#
-#     Trước đây chỉ thông báo của Xiaomi (có sẵn miui.focus.param) mới lên
-#     island; app thường bị chặn ở nhánh cuối. Cho method này trả true đưa mọi
-#     thông báo vào nhánh island, và island tự dựng nội dung bằng EmptyNotif
-#     (icon app + tiêu đề + nội dung) chứ không cần layout riêng của Xiaomi.
-#
-#     Giữ lại FEATURE_DYNAMIC_ISLAND thay vì "return 1" cứng: nếu ai đó tắt
-#     island bằng persist.sys.feature.island=false thì UI island không được
-#     dựng, đẩy thông báo vào đó chỉ tạo nhánh chết. Công tắc tổng vẫn phải
-#     có hiệu lực.
-#
-#     Thay thế HyperIsland.apk + Vector/LSPosed: bản vá này không cần module,
-#     không cần Zygisk, không phụ thuộc bản APK HyperIsland nào.
-#
 #   PowerKeeper                          7 method
 #     PadSleepModeController.applySleepConfig   -> return-void (tắt sleep mode)
 #     PhoneSleepModeController.applySleepConfig -> return-void
@@ -95,7 +65,7 @@
 #   patch này. Settings phải vá trước Settings_ROMInformation để branding chồng
 #   lên sau.
 #
-# CẢNH BÁO: 6 file sau khi vá SAI CHỮ KÝ. Chỉ nạp được nhờ COREPATCH.
+# CẢNH BÁO: 5 file sau khi vá SAI CHỮ KÝ. Chỉ nạp được nhờ COREPATCH.
 # ---------------------------------------------------------------------------
 
 work_dir=$(pwd)
@@ -522,17 +492,6 @@ if [ -n "$SYSAPK" ]; then
     apply_dex_patch "$SYSAPK" MiuiSystemUI classes2.dex classes3.dex || VAFAIL=$((VAFAIL + 1))
 else
     warn_msg "ROM không có MiuiSystemUI.apk - bỏ qua"
-fi
-
-# Dynamic Island nằm ở APK RIÊNG, không phải MiuiSystemUI.apk. Thiếu file này
-# thì ROM vẫn boot nhưng mất hẳn mod "mọi thông báo vào island" - và trước đây
-# chính vì tưởng nó nằm trong MiuiSystemUI nên đã đi tìm sai chỗ rất lâu.
-# Chỉ vá classes2.dex: class đích ở đó, classes.dex không cần đụng tới.
-PLUGAPK=$(find "$MAIN_FOLDER" -type f -name "MIUISystemUIPlugin.apk" 2>/dev/null | head -n1)
-if [ -n "$PLUGAPK" ]; then
-    apply_dex_patch "$PLUGAPK" MIUISystemUIPlugin classes2.dex || VAFAIL=$((VAFAIL + 1))
-else
-    warn_msg "ROM không có MIUISystemUIPlugin.apk - bỏ qua (MẤT mod Dynamic Island cho mọi thông báo)"
 fi
 
 PKAPK=$(find "$MAIN_FOLDER" -type f -name "PowerKeeper.apk" 2>/dev/null | head -n1)
