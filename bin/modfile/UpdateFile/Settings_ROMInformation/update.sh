@@ -907,40 +907,35 @@ PYEOF
     # Card CPU/RAM/pin/man hinh bi DeviceBasicInfoPresenter.showGridView() bat
     # lai VISIBLE, nen chi dat visibility=gone trong layout la khong du.
     #
-    # Patch vao MiuiMyDeviceSettings$2 (callback RIENG cua trang "Thiet bi cua
-    # toi"), KHONG patch presenter: showGridView() con duoc
-    # MiuiMyDeviceDetailSettings$1 goi cho trang "Thong tin va thong so chi
-    # tiet" - trang do PHAI giu card (ten may, chip, ram...).
-    local pb
-    pb=$(find "$out" -type f -name 'MiuiMyDeviceSettings$2.smali' 2>/dev/null | head -n 1)
-    if [ -n "$pb" ] && [ -f "$pb" ]; then
-        # Không dùng .ini nữa: .ini phải neo vào ĐÚNG một dòng với số thanh ghi
-        # cụ thể ({v2 .. v7}), mà đó là thứ trình biên dịch tự chọn - base
-        # 4.0.7.0 đổi bộ thanh ghi là mất bản vá. Tool này đọc số thanh ghi
-        # ngay từ lệnh gọi rồi tự tính, nên không phụ thuộc bản ROM.
-        if [ -f "$HIDE_TOOL" ]; then
-            local b_before b_after rerr rc regs
-            b_before=$(md5sum "$pb" | cut -d' ' -f1)
-            # stdout = "v2 v3" (thanh ghi đã dùng), stderr = lý do khi trượt.
-            # Tách hai luồng ra file: gộp 2>&1 rồi đọc $? sau một phép gán khác
-            # là mất mã thoát, và biến "regs" sẽ chứa thông báo lỗi.
-            regs=$(python3 "$HIDE_TOOL" "$pb" 2>"$work/hide.err")
-            rc=$?
-            rerr=$(cat "$work/hide.err" 2>/dev/null)
-            b_after=$(md5sum "$pb" | cut -d' ' -f1)
-            if [ "$rc" -eq 4 ]; then
-                mods "Settings: smali patch 'hideDeviceParams' - đã áp trước đó"
-            elif [ "$rc" -ne 0 ] || [ "$b_before" = "$b_after" ]; then
-                warn "Settings: smali patch 'hideDeviceParams' KHONG khop"
-                [ -n "$rerr" ] && printf '%s\n' "$rerr" | while IFS= read -r ln; do
-                    [ -n "$ln" ] && warn "  $ln"
-                done
-            else
-                mods "Settings: smali patch 'hideDeviceParams' OK (thanh ghi $regs)"
-            fi
+    # Vá vào callback của trang "Thiet bi cua toi", KHONG patch presenter:
+    # showGridView() con duoc MiuiMyDeviceDetailSettings$1 goi cho trang "Thong
+    # tin va thong so chi tiet" - trang do PHAI giu card (ten may, chip, ram...).
+    #
+    # KHONG tim theo ten file. "MiuiMyDeviceSettings$2.smali" chi dung o base
+    # 4.0.6.0: "$2" la so thu tu lop an danh do trinh bien dich dat, base
+    # 4.0.7.0 xo lech no (build #165: file do ton tai nhung khong goi
+    # showGridView lan nao). Tool tu quet ca cay va chi va trong ho class
+    # MiuiMyDeviceSettings*.
+    if [ -f "$HIDE_TOOL" ]; then
+        local rerr rc regs
+        # stdout = "<file> <thanh ghi tạm> <thanh ghi view>" mỗi dòng đã vá.
+        # stderr = lý do khi trượt. Tách hai luồng ra file: gộp 2>&1 rồi đọc $?
+        # sau một phép gán khác là mất mã thoát.
+        regs=$(python3 "$HIDE_TOOL" "$out" 2>"$work/hide.err")
+        rc=$?
+        rerr=$(cat "$work/hide.err" 2>/dev/null)
+        if [ "$rc" -eq 4 ]; then
+            mods "Settings: smali patch 'hideDeviceParams' - đã áp trước đó"
+        elif [ "$rc" -ne 0 ]; then
+            warn "Settings: smali patch 'hideDeviceParams' KHONG khop"
+            [ -n "$rerr" ] && printf '%s\n' "$rerr" | while IFS= read -r ln; do
+                [ -n "$ln" ] && warn "  $ln"
+            done
+        else
+            printf '%s\n' "$regs" | while IFS= read -r ln; do
+                [ -n "$ln" ] && mods "Settings: smali patch 'hideDeviceParams' OK ($ln)"
+            done
         fi
-    else
-        warn "Settings: Khong thay MiuiMyDeviceSettings\$2.smali"
     fi
 
     # ---- rebuild ----------------------------------------------------------
