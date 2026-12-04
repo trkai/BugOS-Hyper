@@ -105,7 +105,10 @@ command -v python3 >/dev/null || { warn_msg "không có python3 - bỏ qua"; exi
 # ---------------------------------------------------------------------------
 smali_with_retry() {
     local src="$1" out="$2" log="$3" pj="$4"
-    local attempt=0 max=12 cls f bak stem inner ibase prev=""
+    # Trần 40, không phải 12: build 04/12/2026 bỏ 6 class trong 60 giây và vẫn
+    # chưa hết họ platform/test/motion/... Mỗi vòng ~10 giây nên 40 vòng vẫn
+    # rẻ hơn nhiều so với một build 40 phút chết ở vòng 13.
+    local attempt=0 max=40 cls f bak stem inner ibase prev=""
 
     # VÒNG LẶP, không phải một lần thử.
     #
