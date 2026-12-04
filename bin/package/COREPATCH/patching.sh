@@ -438,7 +438,14 @@ replace_line_contains_in_smali_method() {
     | grep -n "$keyword" | head -n1 | cut -d: -f1)
 
   [ -z "$rel" ] && {
-    warn "No line containing '$keyword' in method $method"
+    # $5 (tuỳ chọn): lý do đã biết vì sao hằng số không còn. Có lý do thì đây
+    # không phải cảnh báo - nói bằng giọng thông tin, để WARN còn giữ được
+    # nghĩa "có gì đó bất thường".
+    if [ -n "${5:-}" ]; then
+      log "Không còn '$keyword' trong $method ($(basename "$file")) - $5"
+    else
+      warn "No line containing '$keyword' in method $method"
+    fi
     return 1
   }
 

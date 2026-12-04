@@ -1309,7 +1309,12 @@ apply_miui_services_gboard() {
 # Apply ContentExtension patches
 apply_miui_services_contentextension() {
   local decompile_dir="$1"
-  replace_line_contains_in_smali_method "IS_INTERNATIONAL_BUILD" "updateContentCatcherWhitelist()V" "    const/4 v0, 0x0" "$decompile_dir/smali/com/android/server/am/ProcessPolicy.smali"
+  # Tham số cuối là lý do "đã biết": PRECHINAFIX vá 6 method ChinaBroadcast
+  # TRƯỚC bước này và xoá luôn nhánh dùng IS_INTERNATIONAL_BUILD, nên hằng số
+  # không còn để đổi. Log cũ in WARN "No line containing ..." - đọc như lỗi,
+  # trong khi đây là trạng thái đúng.
+  replace_line_contains_in_smali_method "IS_INTERNATIONAL_BUILD" "updateContentCatcherWhitelist()V" "    const/4 v0, 0x0" "$decompile_dir/smali/com/android/server/am/ProcessPolicy.smali" \
+    "PRECHINAFIX đã vá sẵn 6 method ChinaBroadcast nên nhánh này không còn - bỏ qua là đúng"
   log "ContentExtension patches applied to miui-services.jar"
 }
 

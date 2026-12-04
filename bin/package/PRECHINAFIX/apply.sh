@@ -103,6 +103,11 @@ command -v python3 >/dev/null || { warn_msg "không có python3 - bỏ qua"; exi
 # chỉ 4 file được vá - người đọc tưởng mọi thứ đều ổn.
 VAFILE=0
 
+# Đếm số mục KHÔNG vá được. build.sh gọi script này mà không xem exit code,
+# nên nếu chỉ dựa vào log thì một mục hỏng vẫn ra ROM xanh - chỉ khác ở con số
+# VAFILE thấp hơn, rất dễ đọc lướt qua. Dòng cuối vì thế phải nói thẳng.
+VAFAIL=0
+
 # ---------------------------------------------------------------------------
 # Lắp lại dex, tự xử lý class mà smali không ghi được.
 #
@@ -421,14 +426,14 @@ log_msg "PRECHINAFIX: bắt đầu vá bản de-China (${COUNTS:-?})"
 # ==================== APK ====================
 SYSAPK=$(find "$MAIN_FOLDER" -type f -name "MiuiSystemUI.apk" 2>/dev/null | head -n1)
 if [ -n "$SYSAPK" ]; then
-    apply_dex_patch "$SYSAPK" MiuiSystemUI classes2.dex classes3.dex
+    apply_dex_patch "$SYSAPK" MiuiSystemUI classes2.dex classes3.dex || VAFAIL=$((VAFAIL + 1))
 else
     warn_msg "ROM không có MiuiSystemUI.apk - bỏ qua"
 fi
 
 PKAPK=$(find "$MAIN_FOLDER" -type f -name "PowerKeeper.apk" 2>/dev/null | head -n1)
 if [ -n "$PKAPK" ]; then
-    apply_dex_patch "$PKAPK" PowerKeeper classes.dex
+    apply_dex_patch "$PKAPK" PowerKeeper classes.dex || VAFAIL=$((VAFAIL + 1))
 else
     warn_msg "ROM không có PowerKeeper.apk - bỏ qua"
 fi
@@ -438,7 +443,7 @@ fi
 # còn. Nếu bước branding fail và giữ APK gốc, patch vẫn không mất.
 SETAPK=$(find "$MAIN_FOLDER" -type f -name "Settings.apk" 2>/dev/null | head -n1)
 if [ -n "$SETAPK" ]; then
-    apply_dex_patch "$SETAPK" Settings classes2.dex classes3.dex classes4.dex
+    apply_dex_patch "$SETAPK" Settings classes2.dex classes3.dex classes4.dex || VAFAIL=$((VAFAIL + 1))
 
     # Bản vá "About phone kiểu ColorOS" tách riêng và có cờ riêng, vì nó KHÔNG
     # tự đứng một mình: 5 method ở classes3 gọi 10 class mới ở classes12, và
@@ -448,7 +453,7 @@ if [ -n "$SETAPK" ]; then
     # CẢ HAI cùng lúc bằng settings_coloros.
     COLOROS=$(grep -m1 '^settings_coloros=' "$work_dir/config.env" 2>/dev/null | cut -d= -f2 | tr -d ' \r\n')
     if [ "$COLOROS" = "true" ]; then
-        apply_dex_patch "$SETAPK" Settings-coloros classes3.dex classes12.dex
+        apply_dex_patch "$SETAPK" Settings-coloros classes3.dex classes12.dex || VAFAIL=$((VAFAIL + 1))
     else
         log_msg "Settings: settings_coloros != true - bỏ qua bản vá ColorOS (classes3 + classes12)"
     fi
@@ -459,16 +464,24 @@ fi
 # ==================== JAR ====================
 FWPATH=$(find "$MAIN_FOLDER" -type f -name "miui-framework.jar" 2>/dev/null | head -n1)
 if [ -n "$FWPATH" ]; then
-    apply_jar_patch "$FWPATH" miui-framework
+    apply_jar_patch "$FWPATH" miui-framework || VAFAIL=$((VAFAIL + 1))
 else
     warn_msg "ROM không có miui-framework.jar - bỏ qua"
 fi
 
 SVCPATH=$(find "$MAIN_FOLDER" -type f -name "miui-services.jar" 2>/dev/null | head -n1)
 if [ -n "$SVCPATH" ]; then
-    apply_jar_patch "$SVCPATH" miui-services
+    apply_jar_patch "$SVCPATH" miui-services || VAFAIL=$((VAFAIL + 1))
 else
     warn_msg "ROM không có miui-services.jar - bỏ qua"
 fi
 
-log_msg "PRECHINAFIX: xong - $VAFILE file đã vá (sai chữ ký, COREPATCH phải chạy sau)"
+# Dòng cuối là thứ duy nhất người đọc log chắc chắn nhìn thấy, nên nó phải
+# nói cả phần hỏng. build.sh không kiểm tra exit code của script này, nên một
+# mục vá hỏng mà log vẫn một dòng xanh là kiểu hỏng tệ nhất: ROM ra vẫn boot,
+# chỉ thiếu bản vá, và không ai biết.
+if [ "$VAFAIL" -gt 0 ]; then
+    warn_msg "PRECHINAFIX: xong - $VAFILE file đã vá, $VAFAIL MỤC KHÔNG VÁ ĐƯỢC (xem cảnh báo phía trên; sai chữ ký, COREPATCH phải chạy sau)"
+else
+    log_msg "PRECHINAFIX: xong - $VAFILE file đã vá (sai chữ ký, COREPATCH phải chạy sau)"
+fi
