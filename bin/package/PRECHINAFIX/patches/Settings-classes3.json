@@ -790,5 +790,18 @@
     ".end method"
    ]
   }
+ },
+ "com/android/settings/location/AgpsPreferenceController.smali": {
+  "methods": {
+   "public getAvailabilityStatus()I": [
+    ".method public getAvailabilityStatus()I",
+    "    .locals 1",
+    "",
+    "    const/4 v0, 0x0",
+    "",
+    "    return v0",
+    ".end method"
+   ]
+  }
  }
 }

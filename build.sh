@@ -363,7 +363,8 @@ bash $work_dir/bin/modfile/OS4/insmod.sh
 bash $work_dir/bin/modfile/Universal/insfile.sh
 
 # ==================== THỨ TỰ BẮT BUỘC - ĐỌC TRƯỚC KHI ĐỔI ====================
-# 1. PRECHINAFIX    -> vá bộ máy hệ thống (69 file / 209 method):
+# 1. PRECHINAFIX    -> vá bộ máy hệ thống (số file/method thật in ở log, đừng
+#                      ghi cứng ở đây: con số đổi mỗi lần thêm bảng patch):
 #                      MiuiSystemUI, PowerKeeper, Settings, miui-services.jar,
 #                      miui-framework.jar. Mỗi dex có bảng riêng
 #                      (patches/<ten>-classesN.json).

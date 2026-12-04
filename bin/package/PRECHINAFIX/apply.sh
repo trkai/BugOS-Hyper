@@ -31,9 +31,15 @@
 #     isUserExperienceAndPrivacyAllowed         -> ép false (tắt upload log cloud)
 #     CustomerPowerCheck.outputResultPassAndNone
 #
-#   Settings.apk                         12 method / 10 class mới + 5 class sửa
+#   Settings.apk                         13 method / 10 class mới + 5 class sửa
 #     SettingsFeatures.isLocationNeeded / isPrivacyNeeded   -> luôn true
 #     MiuiSettings.updateHeaderList                          -> hiện Google Settings
+#     AgpsPreferenceController.getAvailabilityStatus         -> luôn AVAILABLE
+#       Checkbox "Assisted GPS" của Xiaomi có sẵn trong location_settings.xml
+#       (key assisted_gps) nhưng bị ẩn vì config_agps_enabled=false trong base.
+#       Trả AVAILABLE để nó hiện lại trên trang Vị trí - đây là công tắc gốc của
+#       Xiaomi, đọc/ghi Settings$Global assisted_gps_enabled, không phụ thuộc GMS.
+#       Không sửa resource: preference đã có trong XML, chỉ bị controller báo ẩn.
 #     IconDisplayCustomizationSettings.setupShowNotificationIconCount
 #                                                            -> thêm 3/4/5 icon
 #     DeviceBasicInfoPresenter.initData / updateCameraInfo
