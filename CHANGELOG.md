@@ -1,82 +1,70 @@
-# Changelog — BugOS-Hyper
+# Changelog
 
-Toàn bộ mod và chỉnh sửa trên nền HyperOS 4 / Android 17 (Xiaomi China).
-Base kiểm chứng: `annibale`, `OS4.0.7.0.XPKCNXM`.
+HyperOS 4 / Android 17 (China base). Verified on `annibale`, `OS4.0.7.0.XPKCNXM`.
 
----
+## System
 
-## Root & hệ thống
+- SukiSU Ultra pre-patched into `boot.img`, manager installed on first boot
+- APK signature check bypassed in `framework.jar` + `services.jar` — patched APKs install without re-signing
+- Screenshot restriction removed
+- Power menu delay removed (China build treated as global)
+- Device policy version check bypassed — older APKs install
+- Broadcast block removed — no more delayed notifications
+- Tracking hosts blocked via `/system/etc/hosts`
 
-- **SukiSU Ultra 4.3.0-r1** vá sẵn vào `boot.img` (hoặc `init_boot`), KMI suy theo
-  máy, `rc` đặt ở `/system/etc/init`, manager cài vào `/data/app` lần boot đầu.
-- **Bypass chữ ký APK** trong `framework.jar` + `services.jar`
-  (`unsafeGetCertsWithoutVerification`, `checkCapability→1`, `verifyV1Signature`,
-  `MessageDigest.isEqual`) → cài APK đã sửa mà không cần ký lại.
-- Bỏ giới hạn **chụp màn hình**.
-- **`gms_provider_authority_fix`** — chặn NPE `ProviderInfo.authority` lúc boot.
-- Bỏ chặn broadcast của bản China → hết trễ thông báo.
-- Chặn host tracking.
+## Settings
 
-## Vá de-China (PRECHINAFIX)
+- OxygenOS-style layout (13 classes + 4 methods)
+- My Device: two horizontal cards, 20px gutter, params card hidden on main page
+- Device info card shows storage, OS version and XMS version
+- BugOS logo replaces the HyperOS wordmark, tinted per light/dark
+- OS version row shows `BugOS 1.1 | OS4.0.7.0…`
+- Bootloader reports locked
+- "Assisted GPS" toggle restored
+- Google services entry shown on China ROM
+- Setup Wizard: all three recents styles
 
-Vá bằng bảng patch method trên smali, **không rebuild APK** — nên không đổi chữ
-ký, không đổi resource id. Áp cho Settings, SystemUI, `framework.jar`,
-`miui-services.jar`.
+## Notifications
 
-## Cài đặt
+- `FcmWakeFilter` baked into `services.jar`
+- GMS exempted from PowerKeeper, firewall broken again on every boot
+- Per-app FCM whitelist, Greezer disabled
+- SystemUI whitelist patched through dex
+- Blur for media island and media notification
 
-- Giao diện **OxygenOS** thay giao diện HyperOS (13 class + 4 method, patch dex).
-- **"Thiết bị của tôi"** gọn lại: 2 card nằm ngang, gutter 20px, ẩn card thông số
-  ở trang chính, tên máy một dòng.
-- Logo **BugOS** thay chữ HyperOS, đổi màu theo sáng/tối, bỏ dòng build info.
-- Dòng OS version hiện `BugOS 1.1 | OS4.0.7.0…`.
-- Bootloader hiện **locked**.
-- Hiện lại công tắc **"Sử dụng GPS được hỗ trợ"** (AGPS gốc Xiaomi).
-- Setup Wizard: đủ **3 kiểu Gần đây** (Dọc / Ngang / Xếp chồng).
+## Performance
 
-## Thông báo
+- `/system/bin/bugos-perf` with 3 profiles
+- PowerKeeper FPS cap and battery-saver CPU bit removed
+- 120Hz / 90Hz / 1Hz + SmartFPS added to `device_features`
+- Advanced texture (blur), MEMC and GameTurbo animation unlocked
+- Low-RAM thresholds zeroed, GPU/CPU level forced to 4
+- Memory Extension no longer disabled
 
-- Nhúng **`FcmWakeFilter`** vào `services.jar`.
-- **Miễn trừ GMS** khỏi PowerKeeper, phá tường lửa lại mỗi lần boot.
-- Whitelist FCM **theo từng app**; tắt Greezer.
-- SystemUI `USE_WHITE_LISTS` vá qua dex (APKEditor rebuild làm bootloop A17).
-- Blur cho media island và media notification.
+## Apps
 
-## Hiệu năng
+- Weather and Gallery replaced
+- Xiaomi market given `INSTALL_PACKAGES` so store updates install
+- 62 multilang overlays, HyperOS fonts
+- LunarisDolby for audio
+- BugOS v6 boot animation
+- China apps debloated, ROM launcher kept
 
-- **`/system/bin/bugos-perf`** — 3 mức hiệu năng chạy thật bằng CLI.
-- Bỏ giới hạn FPS của PowerKeeper, bỏ bit CPU tiết kiệm pin.
-- `1hz.sh` thêm **120Hz / 90Hz / 1Hz + SmartFPS** vào `device_features`.
-- Không tắt Memory Extension.
+## Activation
 
-## Vị trí
+- Manual serial registration, one-time flash tickets
+- Image encryption
+- Recovery streaming
+- Installer cleans images in background, aborts before wiping on a failed partition
 
-- Công tắc AGPS hiện lại, ghi đúng `global assisted_gps_enabled`.
-- Bỏ mod ghi đè SUPL — base ROM đã có `supl.google.com 7275`.
+## Removed
 
-## App thay thế
+- Zygisk stack (ZygiskNext + Vector + TrickyStore), HyperIsland
+- Fake Lock, GMS APEX swap, `gpsfix` mod, `MIUIThemeManager` patch
+- KernelSU Next, Kaorios Toolbox, Toolbox inside Settings
+- MIUI fonts, GApps mod, ThemeManager mod
 
-- Weather, Gallery, Launcher (MiuiHome), ThemeManager, bàn phím, packageinstaller.
-- **LunarisDolby** cho âm thanh.
-- Hoạt ảnh khởi động **BugOS v6**.
-- Debloat app China, **giữ launcher của ROM**.
+## Known
 
-## Kích hoạt & mã hoá
-
-- **Activation gate** — đăng ký serial thủ công, vé flash dùng một lần.
-- **Mã hoá image** (`IMAGE_MASTER_KEY`).
-- Recovery streaming.
-- Installer: dọn image ở nền, dừng trước khi xoá dữ liệu nếu có phân vùng lỗi.
-
-## Đã bỏ khỏi ROM
-
-- Zygisk stack (ZygiskNext + Vector + TrickyStore), HyperIsland / Dynamic Island.
-- Fake Lock, thay GMS APEX, mod `gpsfix`, patch `MIUIThemeManager`.
-- KernelSU Next, Kaorios Toolbox, Toolbox nhúng trong Settings.
-- Font MIUI, mod GApps, mod ThemeManager.
-
-## Đã biết
-
-- Chấm xanh Maps đôi lúc không hiện dù định vị vẫn chạy — lỗi bộ lọc trong GMS,
-  không phải ROM. Thoát Maps ra home rồi mở lại là được.
-- Trong nhà định vị dựa vào trạm phát sóng / Wi-Fi, không phải GPS vệ tinh.
+- Maps blue dot sometimes missing — GMS location filter, not the ROM
+- Indoors positioning uses cell / Wi-Fi, not satellites
