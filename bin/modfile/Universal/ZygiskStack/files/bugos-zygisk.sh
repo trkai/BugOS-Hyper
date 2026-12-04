@@ -1,6 +1,7 @@
 #!/system/bin/sh
 # ---------------------------------------------------------------------------
-# Cài NeoZygisk + Vector ở lần boot đầu, đặt sẵn config Vector, rồi reboot MỘT
+# Cài ZygiskNext + AlwaysStrong + Vector ở lần boot đầu, đặt sẵn config
+# Vector, rồi reboot MỘT
 # lần để Zygisk nạp module.
 #
 # VÌ SAO PHẢI REBOOT: KernelSU nạp module ở post-fs-data, TRƯỚC khi zygote
@@ -22,8 +23,9 @@ MODDIR=/data/adb/modules
 SRC=/system/etc/bugos/modules
 
 # Đã cài đủ thì thôi. Chạy lại mỗi lần boot cũng không sao.
-if [ -f "$MODDIR/zygisksu/module.prop" ] && [ -f "$MODDIR/zygisk_vector/module.prop" ]; then
-    echo "đã cài đủ 2 module, bỏ qua"
+if [ -f "$MODDIR/zygisksu/module.prop" ] && [ -f "$MODDIR/tricky_store/module.prop" ] \
+   && [ -f "$MODDIR/zygisk_vector/module.prop" ]; then
+    echo "đã cài đủ 3 module, bỏ qua"
     exit 0
 fi
 
@@ -53,7 +55,13 @@ if [ ! -x "$KSUD" ]; then
 fi
 echo "ksud: $KSUD"
 
-for z in "$SRC"/NeoZygisk-*.zip "$SRC"/Vector-*.zip; do
+# Thứ tự: bundle ZygiskNext+AlwaysStrong trước (nó cài 2 module con trong một
+# lần gọi), rồi Vector. Vector là module tiêu thụ Zygisk nên phải đứng sau.
+#
+# Dùng bundle chứ KHÔNG dùng 2 zip con rời: alwaysstrong.zip abort ngay dòng 7
+# nếu BOOTMODE != true, mà ksud không export biến đó. customize.sh của bundle
+# tự set BOOTMODE/KSU/ARCH/API rồi mới gọi customize.sh của từng payload.
+for z in "$SRC"/ZygiskNext*.zip "$SRC"/Vector-*.zip; do
     [ -f "$z" ] || continue
     echo "cài $(basename "$z")"
     "$SU" -c "$KSUD module install '$z'" || echo "  -> LỖI khi cài"
@@ -69,9 +77,11 @@ fi
 # Chỉ reboot khi đã cài ĐỦ. Thiếu thì để máy chạy, log nói rõ, người dùng cài tay.
 ok=1
 [ -f "$MODDIR/zygisksu/module.prop" ] || ok=0
+[ -f "$MODDIR/tricky_store/module.prop" ] || ok=0
 [ -f "$MODDIR/zygisk_vector/module.prop" ] || ok=0
 if [ "$ok" -ne 1 ]; then
     echo "cài KHÔNG đủ - không reboot."
+    echo "  thiếu: $(ls -d $MODDIR/zygisksu $MODDIR/tricky_store $MODDIR/zygisk_vector 2>/dev/null | wc -l)/3 module"
     echo "  cài tay: su -c sh $SRC/install.sh"
     exit 0
 fi

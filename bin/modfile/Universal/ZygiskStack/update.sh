@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0
 # ---------------------------------------------------------------------------
-# ZygiskStack - đóng gói sẵn NeoZygisk + Vector + HyperIsland, và tự cài ở lần
+# ZygiskStack - đóng gói sẵn ZygiskNext + AlwaysStrong + Vector + HyperIsland, tự cài ở lần
 # boot đầu để "flash xong là dùng".
 #
 # VÌ SAO PHẢI LÀ FILE TRONG ROM + SCRIPT CÀI, KHÔNG PHẢI "NHÚNG THẲNG":
@@ -26,7 +26,7 @@ IMG_CONFIG="$MAIN/config/system_fs_config"
 
 [ -d "$MAIN" ] || { warn "ZygiskStack: chưa có images - bỏ qua"; exit 0; }
 
-for f in "$SRC"/NeoZygisk-*.zip "$SRC"/Vector-*.zip "$SRC"/HyperIsland-*.apk \
+for f in "$SRC"/ZygiskNext*.zip "$SRC"/Vector-*.zip "$SRC"/HyperIsland-*.apk \
          "$SRC/install.sh" "$SRC/README.txt" "$SRC/bugos-zygisk.sh" "$SRC/bugos-zygisk.rc"; do
     [ -f "$f" ] || { error "ZygiskStack: thiếu $(basename "$f") - DỪNG"; exit 1; }
 done
@@ -36,7 +36,7 @@ mkdir -p "$DST" "$SYS/bin" "$SYS/etc/init" || { error "ZygiskStack: không tạo
 # 0644 / root:root là mặc định của fspatch.py cho file dưới /system/etc nên
 # không cần thêm dòng fs_config. install.sh chạy bằng `sh <path>` (không cần
 # bit +x) và quyền đọc là đủ.
-install -m 0644 "$SRC"/NeoZygisk-*.zip "$DST"/ || { error "ZygiskStack: chép NeoZygisk lỗi"; exit 1; }
+install -m 0644 "$SRC"/ZygiskNext*.zip "$DST"/ || { error "ZygiskStack: chép bundle ZygiskNext lỗi"; exit 1; }
 install -m 0644 "$SRC"/Vector-*.zip "$DST"/    || { error "ZygiskStack: chép Vector lỗi"; exit 1; }
 install -m 0644 "$SRC/install.sh" "$DST"/install.sh || { error "ZygiskStack: chép install.sh lỗi"; exit 1; }
 install -m 0644 "$SRC/README.txt" "$DST"/README.txt || { error "ZygiskStack: chép README lỗi"; exit 1; }
@@ -182,6 +182,6 @@ PYEOF
 n_zip=$(find "$DST" -maxdepth 1 -name '*.zip' | wc -l | tr -d ' ')
 [ "$n_zip" -eq 2 ] || { error "ZygiskStack: chỉ có $n_zip/2 zip trong $DST"; exit 1; }
 
-mods "ZygiskStack: NeoZygisk + Vector -> /system/etc/bugos/modules"
+mods "ZygiskStack: ZygiskNext + AlwaysStrong + Vector -> /system/etc/bugos/modules"
 mods "ZygiskStack: HyperIsland -> product/app/HyperIsland/HyperIsland.apk ($APP_VER)"
 mods "ZygiskStack: tự cài ở lần boot đầu, auto_reboot=$AR"

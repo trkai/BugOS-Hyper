@@ -6,7 +6,7 @@
 #     su -c sh /system/etc/bugos/modules/install.sh
 #
 # Rồi khởi động lại máy. Thứ tự bắt buộc:
-#   1. NeoZygisk  -> cung cấp Zygisk (KernelSU/SukiSU không có sẵn)
+#   1. ZygiskNext (+ AlwaysStrong) -> cung cấp Zygisk (KernelSU/SukiSU không có sẵn)
 #   2. Vector     -> framework hook, chạy TRÊN Zygisk
 # Thiếu tầng 1 thì Vector cài xong cũng không hoạt động.
 # ---------------------------------------------------------------------------
@@ -35,7 +35,10 @@ install_one() {
 }
 
 rc=0
-for z in "$DIR"/NeoZygisk-*.zip; do
+# Bundle ZygiskNext + AlwaysStrong trước, Vector sau (Vector là module tiêu thụ
+# Zygisk). Dùng bundle vì alwaysstrong.zip abort nếu BOOTMODE != true, mà ksud
+# không export biến đó - customize.sh của bundle tự set rồi gọi 2 payload.
+for z in "$DIR"/ZygiskNext*.zip; do
     [ -f "$z" ] || continue
     install_one "$z" || rc=1
 done
