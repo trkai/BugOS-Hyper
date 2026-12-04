@@ -49,7 +49,7 @@ install -m 0644 "$SRC/bugos-zygisk.rc" "$SYS/etc/init/bugos-zygisk.rc" \
     || { error "ZygiskStack: chép init service lỗi"; exit 1; }
 
 # ---------------------------------------------------------------------------
-# HyperIsland: app thường (io.github.hyperisland v2.5.2), đặt sẵn ở product/app.
+# HyperIsland: app thường (io.github.hyperisland v3.3.5), đặt sẵn ở product/app.
 #
 # VÌ SAO product/app CHỨ KHÔNG PHẢI priv-app:
 #   App không xin quyền privileged nào. Đặt vào priv-app thì PackageManager sẽ
@@ -79,11 +79,18 @@ APP_VER=$(basename "$APP_SRC" .apk)
 #
 # apk_path phải khớp đường dẫn thật của app hệ thống, vì Vector so theo
 # ApplicationInfo.sourceDir.
+#
+# DANH SÁCH SCOPE: đọc từ chính META-INF/xposed/scope.list trong APK, KHÔNG
+# chép tay. Bản trước hardcode 5 package trong khi comment ghi "lấy đúng danh
+# sách trong scope.list" - và nó lệch ngay khi HyperIsland lên 3.3.5: bản mới
+# khai 9 package (thêm screenrecorder, screenshot, securitycenter, milink).
+# Chép tay thì mỗi lần tác giả thêm scope là ROM lặng lẽ thiếu, và module chỉ
+# hook được một nửa mà không ai biết vì sao.
 # ---------------------------------------------------------------------------
-python3 - "$DST/modules_config.db" <<'PYEOF'
-import sqlite3, sys, os
+python3 - "$DST/modules_config.db" "$APP_SRC" <<'PYEOF'
+import sqlite3, sys, os, zipfile
 
-db_path = sys.argv[1]
+db_path, apk = sys.argv[1], sys.argv[2]
 
 # Đường dẫn TUYỆT ĐỐI bên trong máy Android, viết thẳng trong script.
 # Không truyền qua argv: Git Bash trên Windows tự đổi "/product/..." thành
@@ -127,17 +134,26 @@ cur.execute(
     "INSERT OR REPLACE INTO modules (mid, module_pkg_name, apk_path, enabled, auto_include) "
     "VALUES (1, ?, ?, 1, 0)", (MOD_PKG, apk_path))
 
-# Lấy đúng danh sách trong META-INF/xposed/scope.list của APK.
-for pkg in ("com.android.systemui",
-            "com.android.settings",
-            "com.android.providers.downloads",
-            "com.xiaomi.xmsf",
-            MOD_PKG):
+# Lấy đúng danh sách trong META-INF/xposed/scope.list của APK. Không có file
+# đó thì dừng hẳn: thà build đỏ còn hơn ra ROM mà module chỉ hook được một nửa.
+try:
+    with zipfile.ZipFile(apk) as z:
+        raw = z.read("META-INF/xposed/scope.list").decode("utf-8", "replace")
+except (OSError, KeyError) as e:
+    sys.exit("ZygiskStack: khong doc duoc scope.list trong %s (%s)" % (apk, e))
+
+scopes = [ln.strip() for ln in raw.splitlines() if ln.strip() and not ln.startswith("#")]
+if MOD_PKG not in scopes:
+    scopes.append(MOD_PKG)
+if "com.android.systemui" not in scopes:
+    sys.exit("ZygiskStack: scope.list thieu com.android.systemui - HyperIsland khong hook duoc SystemUI")
+
+for pkg in scopes:
     cur.execute("INSERT OR IGNORE INTO scope (mid, app_pkg_name, user_id) VALUES (1, ?, 0)", (pkg,))
 
 con.commit()
 con.close()
-print("modules_config.db: 1 module enabled, 5 scope")
+print("modules_config.db: 1 module enabled, %d scope (%s)" % (len(scopes), ", ".join(scopes)))
 PYEOF
 
 [ -s "$DST/modules_config.db" ] || { error "ZygiskStack: không tạo được modules_config.db"; exit 1; }
