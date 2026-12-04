@@ -429,7 +429,7 @@ if [[ "$CURRENT_CODENAME" =~ (pudding|pandora|popsicle|nezha) ]]; then
     info "Thiết bị thuộc Xiaomi 17 Series ($CURRENT_CODENAME): Giữ nguyên toàn bộ HyperOS/MIUI và version prop gốc."
 else
     # ----> ĐÓNG DẤU BẢN QUYỀN BugOS (FIX HIỂN THỊ CHỮ DƯỚI LOGO) <----
-    info "Đang thiết lập hiển thị BugOS 1.1..."
+    info "Đang đặt lại mã OS gốc cho display.id..."
 
     find "$work_dir/build/baserom/images/" -type f -name "*.prop" -exec sed -i 's/MIUINT/MIUI/g' {} +
     find "$work_dir/build/baserom/images/" -type f -name "*.prop" -exec sed -i 's/HyperNT/HyperOS/g' {} +
@@ -455,9 +455,12 @@ else
         [ -n "$rom_os_val" ] && ORIGINAL_INC="${rom_os_val}.0" || ORIGINAL_INC="OS4.0"
     fi
 
+    # display.id = mã OS gốc, KHÔNG kèm "BugOS x.x". Branding đã nằm ở logo
+    # Settings và boot animation; nhét tên vào đây làm mã OS hiển thị sai ở mọi
+    # chỗ đọc Build.DISPLAY (trình cài đặt, thông tin thiết bị, log).
     find "$work_dir/build/baserom/images/" -type f -name "*.prop" | while read -r f; do
-        sed -i "s/^ro\.build\.display\.id=.*/ro.build.display.id=BugOS 1.1 | $ORIGINAL_INC/g" "$f"
-        sed -i "s/^ro\.system\.build\.display\.id=.*/ro.system.build.display.id=BugOS 1.1 | $ORIGINAL_INC/g" "$f"
+        sed -i "s/^ro\.build\.display\.id=.*/ro.build.display.id=$ORIGINAL_INC/g" "$f"
+        sed -i "s/^ro\.system\.build\.display\.id=.*/ro.system.build.display.id=$ORIGINAL_INC/g" "$f"
     done
 fi
 
@@ -490,12 +493,16 @@ fi
 echo "$DEVICE_MARKET_NAME" > "$work_dir/bin/ddevice/device_name.txt"
 echo "$DEVICE_MARKET_NAME" > "$work_dir/bin/ddevice/name_devices.txt"
 
+# KHÔNG ghi đè ro.product.*.model bằng market name.
+#
+# "model" là mã phần cứng (2510DRK44C), "market name" là tên bán ra
+# (REDMI K90). Trước đây build ghi market name vào cả 4 prop model, hậu quả:
+#   - Build.MODEL sai, nên trình cài đặt hiện "XIAOMI REDMI 2510DRK44C" lẫn
+#     lộn thay vì mã máy
+#   - ro.product.model_for_attestation vẫn là mã gốc -> hai bên lệch nhau
+#   - Settings vẫn hiện đúng tên máy vì nó đọc ro.product.marketname, không
+#     đọc model. Nên bỏ phần ghi đè này không mất gì.
 find "$work_dir/build/baserom/images/" -type f -name "*.prop" | while read -r f; do
-    sed -i "s#^ro\.product\.model=.*#ro.product.model=$DEVICE_MARKET_NAME#g" "$f"
-    sed -i "s#^ro\.product\.system\.model=.*#ro.product.system.model=$DEVICE_MARKET_NAME#g" "$f"
-    sed -i "s#^ro\.product\.product\.model=.*#ro.product.product.model=$DEVICE_MARKET_NAME#g" "$f"
-    sed -i "s#^ro\.product\.vendor\.model=.*#ro.product.vendor.model=$DEVICE_MARKET_NAME#g" "$f"
-
     sed -i "/^ro\.product\.marketname=/d" "$f"
     echo "ro.product.marketname=$DEVICE_MARKET_NAME" >> "$f"
 

@@ -13,7 +13,7 @@ Build Info:
 Changelog:
 • Pre-rooted with SukiSU Ultra, manager installs on first boot
 • OxygenOS-style Settings, redesigned My Device page
-• BugOS logo and OS version row in Settings
+• BugOS logo in Settings, OS version row shows the plain code (OS4.0.7.0.XPKCNXM)
 • Bootloader reports locked
 • "Assisted GPS" toggle restored
 • Google services entry visible on China ROM
