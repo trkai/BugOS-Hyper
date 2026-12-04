@@ -192,39 +192,50 @@ jobs:
           fi
           chmod 600 "$RCLONE_CFG"
 
-          # --- Kiểm tra đường tới Drive TRƯỚC khi đẩy 3.8 GB ------------------
-          # 429 "automated queries" (trả về trang HTML của Google, không phải
-          # JSON lỗi API) là chặn theo IP của runner, không phải hết quota.
-          # Khi bị chặn, `copy` ném lỗi ngay sau khi mở kết nối, nhưng ta vẫn
-          # mất ~90 giây cho 2 lần thử + 15 giây nghỉ mới biết.
+          echo "Upload lên Google Drive: $DEST"
+          # 429 "automated queries" trả về một TRANG HTML của Google, không phải
+          # JSON lỗi API -> chặn tạm theo IP của runner, KHÔNG phải hết quota.
+          # Bằng chứng: phần lớn build vẫn lên Drive bình thường, chỉ vài run
+          # trúng dải IP bị đánh dấu.
           #
-          # Một lệnh `lsd` ở gốc remote rẻ hơn nhiều và cho cùng thông tin:
-          # liệt kê được nghĩa là IP chưa bị chặn. Dùng gốc remote chứ không
-          # dùng $DEST vì thư mục đích có thể chưa tồn tại ở lần chạy đầu.
-          REMOTE="${DEST%%:*}"
-          if ! rclone --config "$RCLONE_CFG" lsd "${REMOTE}:" >/dev/null 2>&1; then
-            echo "::warning::${REMOTE}: không truy cập được từ runner này (429 / IP block) -> nhường Gofile ngay"
+          # Vì vậy KHÔNG bỏ Drive ngay ở lỗi đầu tiên. Bản trước có preflight
+          # `rclone lsd` rồi exit 1 - sai hướng: đổi 2 phút chờ lấy việc mất bản
+          # mirror Drive của cả một build vài giờ. Thử 4 vòng, nghỉ tăng dần
+          # 30s -> 90s -> 180s (tổng 5 phút chờ), thường đủ để Google nhả.
+          #
+          # transfers/checkers/tpslimit giữ thấp để không tự chuốc thêm 429.
+          drive_upload() {
+            rclone --config "$RCLONE_CFG" copy "$ROM_ZIP_PATH" "$DEST" \
+              --drive-chunk-size 128M \
+              --drive-upload-cutoff 128M \
+              --transfers 1 \
+              --checkers 1 \
+              --tpslimit 2 \
+              --tpslimit-burst 2 \
+              --retries 1 \
+              --low-level-retries 10 \
+              --stats 30s --stats-one-line
+          }
+
+          DRIVE_OK=0
+          N=0
+          for WAIT in 0 30 90 180; do
+            N=$((N + 1))
+            if [ "$WAIT" -gt 0 ]; then
+              echo "Nghỉ ${WAIT}s rồi thử lại..."
+              sleep "$WAIT"
+            fi
+            echo "--- Drive: lần thử $N/4 ---"
+            if drive_upload; then
+              DRIVE_OK=1
+              break
+            fi
+          done
+
+          if [ "$DRIVE_OK" -ne 1 ]; then
+            echo "::warning::Google Drive thất bại sau $N lần (429 theo IP) -> nhường Gofile"
             exit 1
           fi
-          echo "Drive truy cập được, bắt đầu upload."
-
-          echo "Upload lên Google Drive: $DEST"
-          # Google thường trả 429 "automated queries" khi upload lớn/chạy song song.
-          # Giảm transfers/checkers + tpslimit để tránh bị chặn.
-          #
-          # Vẫn giữ 2 lần thử (không phải 5) vì preflight ở trên đã loại trường
-          # hợp bị chặn hẳn; 2 lần còn lại chỉ để chịu lỗi mạng thoáng qua.
-          rclone --config "$RCLONE_CFG" copy "$ROM_ZIP_PATH" "$DEST" \
-            --drive-chunk-size 128M \
-            --drive-upload-cutoff 128M \
-            --transfers 1 \
-            --checkers 1 \
-            --tpslimit 2 \
-            --tpslimit-burst 2 \
-            --retries 2 \
-            --low-level-retries 20 \
-            --retries-sleep 15s \
-            --stats 30s --stats-one-line
 
           LINK=$(rclone --config "$RCLONE_CFG" link "$DEST/$(basename "$ROM_ZIP_PATH")" 2>/dev/null || true)
           if [ -z "$LINK" ]; then
