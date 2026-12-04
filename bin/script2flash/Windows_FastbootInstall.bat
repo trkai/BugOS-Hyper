@@ -246,30 +246,60 @@ for %%F in (*.img.zst) do (
 echo(!BAR!
 echo   FLASH ROM
 title Classic ROM Installer - Flashing
+rem Dem so phan vung flash that bai. Khong kiem tra tung lenh la lo hong that:
+rem mot phan vung loi van di tiep den "erase userdata" -> mat du lieu nguoi dung
+rem ma khong co ROM bu.
+set "FLASH_FAIL=0"
+set "FAIL_LIST="
 for %%F in ("images\*") do if /I not "%%~xF"==".enc" (
     set "PART=%%~nF"
     set "URL=%%F"
     if /I "!PART!"=="cust" (
-        !FASTBOOT! flash !PART! "!URL!" >nul 2>&1
-        echo    - cust  [ok]
+        !FASTBOOT! flash cust "!URL!" >nul 2>&1
+        if errorlevel 1 (call :FLASH_BAD cust) else (echo    - cust  [ok])
     ) else if /I "!PART!"=="preloader_raw" (
+        set "PLFAIL=0"
         !FASTBOOT! flash preloader_a "!URL!" >nul 2>&1
+        if errorlevel 1 set "PLFAIL=1"
         !FASTBOOT! flash preloader_b "!URL!" >nul 2>&1
+        if errorlevel 1 set "PLFAIL=1"
         !FASTBOOT! flash preloader1 "!URL!" >nul 2>&1
+        if errorlevel 1 set "PLFAIL=1"
         !FASTBOOT! flash preloader2 "!URL!" >nul 2>&1
-        echo    - preloader a/b/1/2  [ok]
+        if errorlevel 1 set "PLFAIL=1"
+        if "!PLFAIL!"=="1" (call :FLASH_BAD preloader) else (echo    - preloader a/b/1/2  [ok])
     ) else if "!FLASH_MODE!"=="AB" (
         !FASTBOOT! flash !PART!_a "!URL!"
+        if errorlevel 1 call :FLASH_BAD !PART!_a
         !FASTBOOT! flash !PART!_b "!URL!"
+        if errorlevel 1 call :FLASH_BAD !PART!_b
     ) else (
         !FASTBOOT! flash !PART! "!URL!"
+        if errorlevel 1 call :FLASH_BAD !PART!
     )
 )
 
 if exist "super.img" (
     echo    - super
     !FASTBOOT! flash super super.img
-    del /q "super.img" >nul 2>&1
+    if errorlevel 1 (
+        rem Giu lai super.img de flash lai, khong xoa khi that bai.
+        call :FLASH_BAD super
+    ) else (
+        del /q "super.img" >nul 2>&1
+    )
+)
+
+rem Cong chan: co phan vung loi thi DUNG TRUOC khi xoa du lieu va reboot.
+if not "!FLASH_FAIL!"=="0" (
+    echo(!BAR!
+    color 0E
+    echo   [X] FLASH THAT BAI: !FLASH_FAIL! phan vung loi -!FAIL_LIST!
+    echo       KHONG xoa du lieu nguoi dung, KHONG reboot.
+    echo       Kiem tra cap USB va dung luong may roi chay lai installer.
+    echo       File image van con trong thu muc nay de flash lai.
+    pause
+    exit /b 1
 )
 
 if /I "!CHOICE!"=="y" (
@@ -296,6 +326,15 @@ title Classic ROM Installer - Done
 call :CLEANUP_IMAGES
 pause
 endlocal
+exit /b 0
+
+rem ---------------------------------------------------------------------------
+rem Ghi nhan mot phan vung flash that bai. %1 = ten phan vung.
+rem ---------------------------------------------------------------------------
+:FLASH_BAD
+set /a FLASH_FAIL+=1
+set "FAIL_LIST=!FAIL_LIST! %~1"
+echo    - %~1  [LOI]
 exit /b 0
 
 rem ---------------------------------------------------------------------------

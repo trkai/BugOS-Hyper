@@ -258,6 +258,32 @@ for f in *.img.zst; do
 done
 
 section "FLASH ROM"
+FLASH_FAIL=0
+FAIL_LIST=""
+
+# flash_one <ten-hien-thi> <q|v> <lenh...>
+#   q = an output (phan vung phu), v = hien output (phan vung chinh)
+#
+# Vi sao phai kiem tra: ban cu chay fastboot flash ma khong xet ma tra ve. Mot
+# phan vung loi van di tiep den "erase userdata" -> mat du lieu nguoi dung ma
+# khong co ROM bu de boot.
+flash_one() {
+    local label="$1" quiet="$2" rc
+    shift 2
+    if [ "$quiet" = "q" ]; then
+        "$@" >/dev/null 2>&1
+    else
+        "$@"
+    fi
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        FLASH_FAIL=$((FLASH_FAIL + 1))
+        FAIL_LIST="$FAIL_LIST $label"
+        say "- $label  [LỖI]"
+    fi
+    return 0
+}
+
 if [ -d "images" ]; then
     for f in images/*; do
         [ -e "$f" ] || continue
@@ -266,32 +292,48 @@ if [ -d "images" ]; then
         par="${filename%.*}"
 
         if [ "$par" = "cust" ]; then
-            $FASTBOOT flash "$par" "$f" >/dev/null 2>&1
+            flash_one cust q $FASTBOOT flash "$par" "$f"
         elif [ "$par" = "preloader_raw" ]; then
-            $FASTBOOT flash preloader_a "$f" >/dev/null 2>&1
-            $FASTBOOT flash preloader_b "$f" >/dev/null 2>&1
-            $FASTBOOT flash preloader1 "$f" >/dev/null 2>&1
-            $FASTBOOT flash preloader2 "$f" >/dev/null 2>&1
+            flash_one preloader_a q $FASTBOOT flash preloader_a "$f"
+            flash_one preloader_b q $FASTBOOT flash preloader_b "$f"
+            flash_one preloader1 q $FASTBOOT flash preloader1 "$f"
+            flash_one preloader2 q $FASTBOOT flash preloader2 "$f"
         elif [[ "$par" == vbmeta* ]]; then
             if [ "$FLASH_MODE" = "AB" ]; then
-                $FASTBOOT --disable-verity --disable-verification flash "${par}_a" "$f"
-                $FASTBOOT --disable-verity --disable-verification flash "${par}_b" "$f"
+                flash_one "${par}_a" v $FASTBOOT --disable-verity --disable-verification flash "${par}_a" "$f"
+                flash_one "${par}_b" v $FASTBOOT --disable-verity --disable-verification flash "${par}_b" "$f"
             else
-                $FASTBOOT --disable-verity --disable-verification flash "$par" "$f"
+                flash_one "$par" v $FASTBOOT --disable-verity --disable-verification flash "$par" "$f"
             fi
         elif [ "$FLASH_MODE" = "AB" ]; then
-            $FASTBOOT flash "${par}_a" "$f"
-            $FASTBOOT flash "${par}_b" "$f"
+            flash_one "${par}_a" v $FASTBOOT flash "${par}_a" "$f"
+            flash_one "${par}_b" v $FASTBOOT flash "${par}_b" "$f"
         else
-            $FASTBOOT flash "$par" "$f"
+            flash_one "$par" v $FASTBOOT flash "$par" "$f"
         fi
     done
 fi
 
 if [ -f "super.img" ]; then
     say "- super"
-    $FASTBOOT flash super super.img
-    rm -f super.img 2>/dev/null
+    if $FASTBOOT flash super super.img; then
+        rm -f super.img 2>/dev/null
+    else
+        # Giu lai super.img de flash lai, khong xoa khi that bai.
+        FLASH_FAIL=$((FLASH_FAIL + 1))
+        FAIL_LIST="$FAIL_LIST super"
+        say "- super  [LỖI]"
+    fi
+fi
+
+# Cong chan: co phan vung loi thi DUNG TRUOC khi xoa du lieu va reboot.
+if [ "$FLASH_FAIL" -ne 0 ]; then
+    section "FLASH THẤT BẠI"
+    say "[X] $FLASH_FAIL phân vùng lỗi:$FAIL_LIST"
+    say "KHÔNG xoá dữ liệu người dùng, KHÔNG reboot."
+    say "Kiểm tra cáp USB và dung lượng máy rồi chạy lại installer."
+    say "File image vẫn còn trong thư mục này để flash lại."
+    exit 1
 fi
 
 if [ "$CHOICE" = "y" ]; then
