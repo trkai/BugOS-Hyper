@@ -31,17 +31,13 @@
 #     isUserExperienceAndPrivacyAllowed         -> ép false (tắt upload log cloud)
 #     CustomerPowerCheck.outputResultPassAndNone
 #
-#   Settings.apk                         13 method / 10 class mới + 5 class sửa
+#   Settings.apk                         12 method / 10 class mới + 5 class sửa
 #     SettingsFeatures.isLocationNeeded / isPrivacyNeeded   -> luôn true
 #     MiuiSettings.updateHeaderList                          -> hiện Google Settings
 #     IconDisplayCustomizationSettings.setupShowNotificationIconCount
 #                                                            -> thêm 3/4/5 icon
 #     DeviceBasicInfoPresenter.initData / updateCameraInfo
 #     ParseMiShopDataUtils.getItemTitle(Context,...)         -> THÊM MỚI
-#     AgpsPreferenceController.displayPreference             -> áp trạng thái thật
-#       Nút "Độ chính xác của vị trí" luôn vẽ TẮT dù assisted_gps_enabled=1, vì
-#       updateState() không được gọi trên ROM này. Vá ở displayPreference - hàm
-#       CHẮC CHẮN chạy (bấm được nút nghĩa là mAgpsPreference đã được gán).
 #     (ColorOS About phone, classes3 + classes12)
 #     DeviceBasicInfoPresenter.getLineNum                    -> luôn 1 dòng
 #     MiuiDeviceNameCard/MiuiMemoryCard.initView             -> dùng layout kashi
