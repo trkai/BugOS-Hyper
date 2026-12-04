@@ -113,16 +113,34 @@ smali_with_retry() {
     cls=$(grep -o 'method L[^;]*;' "$log" 2>/dev/null | head -n 1 | sed 's/^method L//; s/;$//')
     [ -n "$cls" ] || return 1
 
-    if [ -f "$pj" ] && grep -q "\"${cls}\.smali\"" "$pj" 2>/dev/null; then
-        warn_msg "  class lỗi '$cls' nằm trong bảng patch - không xoá, dừng"
-        return 1
-    fi
-
     local f="$src/$cls.smali"
     [ -f "$f" ] || return 1
 
+    # Lần 1: bỏ DEBUG INFO của đúng class đó.
+    #
+    # Lỗi thật gặp trên OS4.0.7.0 là "Exception occurred while writing
+    # code_item ... at DexWriter.writeDebugAndCodeItems" - tức là phần debug
+    # (.line/.local/.param) không ghi được, còn mã máy thì bình thường. Bỏ
+    # debug info là đủ, và class được GIỮ LẠI (chỉ mất số dòng nếu có crash).
+    # Xoá cả class như bản trước là quá tay.
+    local bak="$f.dbg"
+    cp -f "$f" "$bak" 2>/dev/null
+    sed -i -E '/^[[:space:]]*\.(line|local|end local|restart local|param|end param|prologue|epilogue|source)([[:space:]]|$)/d' "$f"
+    if java -jar "$SMALI_JAR" a --api 37 "$src" -o "$out" >"$log" 2>&1; then
+        warn_msg "  bỏ debug info của $cls - lắp lại được, class vẫn giữ"
+        rm -f "$bak"
+        return 0
+    fi
+
+    # Lần 2: vẫn hỏng thì mới bỏ hẳn class - và không bỏ class nằm trong bảng
+    # patch, vì mất patch còn tệ hơn hỏng dex.
+    if [ -f "$pj" ] && grep -q "\"${cls}\.smali\"" "$pj" 2>/dev/null; then
+        warn_msg "  class lỗi '$cls' nằm trong bảng patch - không xoá, dừng"
+        [ -f "$bak" ] && mv -f "$bak" "$f"
+        return 1
+    fi
     warn_msg "  bỏ class smali không ghi được: $cls"
-    rm -f "$f"
+    rm -f "$f" "$bak"
     java -jar "$SMALI_JAR" a --api 37 "$src" -o "$out" >"$log" 2>&1
 }
 
