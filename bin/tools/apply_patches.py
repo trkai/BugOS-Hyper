@@ -10,6 +10,15 @@ Với mỗi entry trong JSON:
   - "_newfile": ghi nguyên nội dung thành file mới (đường dẫn tương đối rel).
   - "methods": tìm .method có chữ ký khớp trong cây, thay toàn bộ thân
     (.method ... .end method) bằng thân trong JSON.
+  - "subs": thay MỘT dòng lệnh bên trong một method, không cần chép lại thân
+    hàm. Mỗi mục:
+        {"method": "foo(I)V", "from": "if-nez v7, :cond_132",
+         "to": "goto :cond_132", "count": 1}
+    So khớp sau khi strip() hai đầu (bỏ khác biệt thụt lề giữa các bản
+    baksmali), giữ nguyên thụt lề của dòng gốc khi ghi. "count" mặc định 1:
+    khớp sai số lần là LỖI, không ghi file - thà không vá còn hơn vá nửa vời.
+    Đây là đường duy nhất sửa được hàm lớn (hàng trăm dòng) mà không phải chép
+    lại toàn bộ thân hàm vào bảng patch.
 
 So khớp chữ ký theo TÊN + KIỂU THAM SỐ + KIỂU TRẢ VỀ ở cuối dòng .method, bỏ
 qua access flag (public/private/blacklist...) để không lệch khi Xiaomi đổi.
@@ -37,6 +46,55 @@ def key_sig(key):
     """Key trong JSON có thể kèm access flag: 'private foo(I)V' -> 'foo(I)V'."""
     parts = key.split()
     return parts[-1] if parts else key
+
+
+def apply_subs(lines, subs):
+    """Thay dòng lệnh trong phạm vi một method. Trả (số lần thay, [lỗi]).
+
+    Sửa TRỰC TIẾP trên `lines` (list dòng) để caller ghi ra file.
+    """
+    total = 0
+    errors = []
+    for sub in subs:
+        sig = key_sig(sub.get('method', ''))
+        frm = (sub.get('from') or '').strip()
+        to = sub.get('to')
+        want = int(sub.get('count', 1))
+        if isinstance(to, str):
+            to = to.strip()
+        if not sig or not frm or not to:
+            errors.append('subs thiếu method/from/to')
+            continue
+
+        # "to" là 1 chuỗi (thay 1 dòng) hoặc list (thay 1 dòng bằng N dòng, dùng
+        # để CHÈN lệnh mà không phải chép lại cả thân hàm vào bảng patch).
+        new_lines = to if isinstance(to, list) else [to]
+
+        # Gom hết vị trí khớp TRƯỚC khi sửa: chèn nhiều dòng làm lệch index.
+        cur = None
+        idxs = []
+        for i, ln in enumerate(lines):
+            s = sig_of(ln)
+            if s is not None:
+                cur = s
+                continue
+            if ln.strip() == '.end method':
+                cur = None
+                continue
+            if cur == sig and ln.strip() == frm:
+                idxs.append(i)
+
+        if len(idxs) != want:
+            errors.append('{}: "{}" khớp {} lần, cần {}'.format(
+                sig, frm, len(idxs), want))
+            continue
+
+        # Sửa từ cuối lên để index phía trước không đổi.
+        for i in reversed(idxs):
+            indent = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
+            lines[i:i + 1] = [indent + x.strip() for x in new_lines]
+        total += len(idxs)
+    return total, errors
 
 
 def apply_file(path, entry):
@@ -86,10 +144,19 @@ def apply_file(path, entry):
             out.append('')
             appended += 1
 
+    # subs chạy SAU khi đã ghép method, để "from" có thể nhắm vào thân hàm vừa
+    # thay. Lỗi ở đây = không khớp đúng số lần -> bỏ toàn bộ, không ghi file.
+    sub_ok, sub_err = apply_subs(out, entry.get('subs') or [])
+    done += sub_ok
+    miss = list(want.keys()) + sub_err
+
+    if sub_err:
+        return done, miss
+
     if done or appended:
         with open(path, 'w', encoding='utf-8', newline='\n') as f:
             f.write('\n'.join(out).rstrip('\n') + '\n')
-    return done + appended, list(want.keys())
+    return done + appended, miss
 
 
 def main():
