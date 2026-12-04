@@ -35,21 +35,42 @@ set "PSCMD=powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Fi
 set "ACT_TICKET=%TEMP%\bugos-flash.ticket"
 set "ACT_IMG_KEY=%TEMP%\bugos-image.key"
 set "ACT_STATUS=%TEMP%\bugos-act.status"
-rem Do rong duong ke: Windows Terminal thuong BO QUA "mode con: cols=92", nen
-rem khong the hardcode. Tren cua so rong 128 cot, mot duong ke 72 ky tu trong
-rem nhu bi cat cut giua man hinh. Doc do rong THAT tu console; khong doc duoc
-rem (khong co powershell.exe, hoac tra ve rac) thi dung 88.
-set /a BARLEN=88
-set "GOTW="
-for /F "usebackq delims=" %%A in (`powershell.exe -NoProfile -NonInteractive -Command "[Console]::WindowWidth" 2^>nul`) do (
-    set /a BARLEN=%%A-2 2>nul
-    set "GOTW=1"
+rem Do rong duong ke: phai bang dung cua so that. "mode con: cols=92" bi
+rem Windows Terminal bo qua. Con doc [Console]::WindowWidth qua for /F thi co
+rem luc KHONG tra ve gi (for /F nuot mat output) -> roi ve 88 va duong ke trong
+rem nhu bi cat cut giua man hinh.
+rem
+rem Hai cach do, cach dau chinh xac hon:
+rem   (1) PowerShell ghi so cot ra FILE roi doc lai. Ghi ra file la de tranh
+rem       dung for /F bat truc tiep - chinh cho do da that bai.
+rem   (2) "mode con": lenh noi truc cua cmd, khong phu thuoc PowerShell.
+rem       Trong output cua no, gia tri thu 2 moi la "Columns"; thu 3 la
+rem       "Keyboard rate" (31) nen KHONG duoc lay gia tri cuoi cung.
+set /a BARLEN=0
+
+set "WTMP=%TEMP%\bugos-console-w.txt"
+del /q "%WTMP%" >nul 2>&1
+powershell.exe -NoProfile -NonInteractive -Command "[Console]::WindowWidth|Out-File -Encoding ascii -LiteralPath '%WTMP%'" >nul 2>&1
+if exist "%WTMP%" (
+    set /a _n=0
+    set /a _TAKE=1
+    for /F "usebackq delims=" %%A in ("%WTMP%") do call :TAKEW %%A
 )
-if not defined GOTW set /a BARLEN=88
-rem Cua so hep: KEP XUONG muc toi thieu, khong duoc nhay len 88 (se rong hon cua
-rem so va tu xuong dong). Gia tri rac tu WindowWidth cung roi vao day.
-if !BARLEN! LSS 38 set /a BARLEN=38
+
+if !BARLEN! LSS 20 (
+    set /a _n=0
+    set /a _TAKE=2
+    for /F "tokens=2 delims=:" %%A in ('mode con') do call :TAKEW %%A
+)
+
+rem Khong do duoc thi dung 88. Cua so hep thi KEP XUONG, khong duoc nhay len
+rem (se rong hon cua so va tu xuong dong).
+if !BARLEN! LSS 20 set /a BARLEN=88
 if !BARLEN! GTR 160 set /a BARLEN=160
+rem Tru 3: 2 cot le trai + 1 cot du phong o cuoi, de khong bao gio cham cot
+rem cuoi cung va bi tu xuong dong.
+set /a BARLEN-=3
+if !BARLEN! LSS 17 set /a BARLEN=17
 set "RULE="
 for /L %%i in (1,1,!BARLEN!) do set "RULE=!RULE!─"
 if not defined RULE set "RULE=────────────────────────────────────────────────────────────────────────"
@@ -83,7 +104,10 @@ echo   [Y] Xóa sạch dữ liệu  - Clean flash  (format userdata)
 echo   [N] Giữ lại dữ liệu   - Dirty flash  (keep data)
 echo.
 set "CHOICE="
-set /p "CHOICE=  Nhập lựa chọn [Y/N]: "
+rem set /p AN mat dau cach trong prompt, nen dong nhac bi tho ra ben trai so
+rem voi cac dong khac. In prompt bang "<nul set /p" de giu nguyen le trai.
+<nul set /p "=  Nhập lựa chọn [Y/N]: "
+set /p "CHOICE="
 if /I "!CHOICE!"=="y" (set "CHOICE=y") else (set "CHOICE=n")
 echo   -^> Chế độ đã chọn: !CHOICE!
 
@@ -356,6 +380,23 @@ title Classic ROM Installer - Done
 call :CLEANUP_IMAGES
 pause
 endlocal
+exit /b 0
+
+rem ---------------------------------------------------------------------------
+rem Nhan mot gia tri do duoc, va CHI lay gia tri thu !_TAKE!.
+rem %1 = gia tri tho (co the co dau cach dau dong, hoac khong phai so).
+rem Chi tinh so trong khoang 20..500. Nhan rong vay de khong loai nham khi
+rem "Lines" la kich thuoc buffer (co the vai tram) hoac cua so rong >160 cot;
+rem viec kep ve toi da 160 lam sau. "Keyboard delay" (1) van bi loai vi <20.
+rem ---------------------------------------------------------------------------
+:TAKEW
+set "_w=%~1"
+if not defined _w exit /b 0
+set /a _w=_w+0 2>nul
+if !_w! LSS 20 exit /b 0
+if !_w! GTR 500 exit /b 0
+set /a _n+=1
+if !_n! EQU !_TAKE! set /a BARLEN=!_w!
 exit /b 0
 
 rem ---------------------------------------------------------------------------
