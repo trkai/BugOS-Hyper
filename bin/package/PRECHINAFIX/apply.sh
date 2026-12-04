@@ -25,80 +25,71 @@
 #
 #   MIUISystemUIPlugin  classes2         1 method
 #     PromotedNotificationParamUtils.isNotificationPromotedOngoing
+#   MiuiSystemUI        classes2         1 dòng lệnh (subs)
+#     RowContentBindStage.requestRebind
+#       if-eqz v4, :cond_18e   ->   goto :cond_18e
 #
-#     ĐÂY LÀ MOD "MỌI THÔNG BÁO VÀO DYNAMIC ISLAND". Dynamic Island của
-#     HyperOS nằm ở MIUISystemUIPlugin.apk (/product/app/MIUISystemUIPlugin),
-#     KHÔNG phải MiuiSystemUI.apk - đây là lý do trước đó đi tìm mãi trong
-#     MiuiSystemUI mà không thấy cửa chặn.
+#   ĐÂY LÀ MOD "MỌI THÔNG BÁO VÀO DYNAMIC ISLAND". Dynamic Island của HyperOS
+#   nằm ở MIUISystemUIPlugin.apk (/product/app/MIUISystemUIPlugin), KHÔNG phải
+#   MiuiSystemUI.apk.
 #
-#     Cửa chặn duy nhất, gọi từ FocusNotificationController.onNotificationPosted:
+#   Cửa chặn trong FocusNotificationController.onNotificationPosted:
 #
-#       if (!isDynamicIslandLiveUpdateBlackList(pkg)
-#           && isNotificationPromotedOngoing(sbn)) promoted = true;
-#       if (hasCustomFocusView(sbn)
-#           || extras["miui.focus.param"] != null
-#           || promoted) -> vẽ island
-#       else "is not focus notification" -> bỏ
+#     v7 = promoted = !isDynamicIslandLiveUpdateBlackList(pkg)
+#                     && isNotificationPromotedOngoing(sbn)
+#     if (hasCustomFocusView(sbn))             goto :cond_132   (vẽ island)
+#     if (extras["miui.focus.param"] != null)  goto :cond_132
+#     :cond_8c
+#     if-nez v7, :cond_132      <- CHỖ NÀY quyết định bỏ
+#       "is not focus notification" -> không island
+#     :cond_132                 <- nhánh vẽ island
 #
-#     Trước đây chỉ thông báo của Xiaomi (có sẵn miui.focus.param) mới lên
-#     island; app thường bị chặn ở nhánh cuối. Cho method này trả true đưa mọi
-#     thông báo vào nhánh island, và island tự dựng nội dung bằng EmptyNotif
-#     (icon app + tiêu đề + nội dung) chứ không cần layout riêng của Xiaomi.
+#   VÌ SAO PHẢI VÁ isNotificationPromotedOngoing CHỨ KHÔNG CHỈ NHÁNH DROP:
+#   pipeline của Xiaomi cần cờ này ở NHIỀU tầng, không chỉ ở nhánh drop.
+#   Đã thử bản vá chỉ đổi if-nez v7 -> goto :cond_132: vào được nhánh vẽ nhưng
+#   dừng ở onAuthFailed, vì FocusNotifPreHandler.fillParamsFocusNotification
+#   cũng gọi lại isNotificationPromotedOngoing. Nội dung island được sinh bởi
+#   PromotedNotificationParamUtils.updatePromotedNotificationBundle, chỉ chạy
+#   khi promoted=true; nó ghi "miui.focus.param" vào extras, rồi
+#   FocusNotifUtils.parseFocusParam đọc lại. Không có param -> không có nội
+#   dung -> auth fail. Vậy cờ này vừa là cổng vừa là nguồn nội dung.
 #
-#     VÌ SAO PHẢI KIỂM KEYGUARD - bản vá đầu tiên (commit 0807d50) đã bị rút
-#     vì lý do này. Bản đó trả true vô điều kiện và làm LỘ NỘI DUNG RIÊNG TƯ
-#     trên màn hình khoá. Đo trên máy thật, cùng một thông báo
-#     com.android.shell (vis=PRIVATE, lock_screen_allow_private_notifications=0):
+#   HỆ QUẢ PHẢI XỬ LÝ - vì extras bị ghi "miui.focus.param" nên
+#   FocusUtils.isFocusNotification() trả true cho thông báo thường, dẫn tới:
 #
-#       APK gốc -> khoá hiện "Bạn có một tin nhắn mới"     (che đúng)
-#       APK vá  -> khoá hiện nguyên "NOI DUNG BI MAT ABC123"
+#     RowContentBindStage.requestRebind:
+#       mIsFocusNotification && !platform.isPromotedOngoing()
+#            -> đổi row sang focusContent (BẢN THÔ, bỏ qua redaction)
 #
-#     Nguyên nhân: notification thật của Xiaomi có cờ nền tảng
-#     Notification.isPromotedOngoing()=true nên nó đi đường render thường và
-#     được che đúng. Bản vá chỉ đánh lừa lớp plugin, cờ nền tảng vẫn false,
-#     nên thông báo bị đẩy vào nhánh render focus - nhánh dựng nội dung từ
-#     focusContent (bản thô) và bỏ qua redactionType.
+#   Chú ý: điều kiện dùng cờ NỀN TẢNG Notification.isPromotedOngoing(), mà
+#   thông báo thường thì cờ đó = false. Thông báo thật của Xiaomi có cờ đó
+#   = true nên không bị đổi row - đó là lý do bản ROM gốc không rò rỉ, còn bản
+#   vá thì rò rỉ. Đo trên máy thật (setting=0, thông báo vis=PRIVATE):
 #
-#     ĐÃ THỬ VÀ LOẠI: gate theo trạng thái keyguard. Nghe hợp lý nhưng KHÔNG
-#     kín - quyết định "promoted" chỉ chạy MỘT LẦN lúc post. Thông báo đến khi
-#     máy đang mở khoá sẽ được đánh dấu promoted, rồi người dùng khoá máy, và
-#     nội dung vẫn lộ trên màn hình khoá. Đã dựng lại đúng tình huống đó trên
-#     máy thật: post lúc mở khoá -> khoá máy -> màn hình khoá hiện nguyên chữ.
+#     chỉ vá plugin            -> khoá hiện "noi dung rieng tu 111"   (RÒ RỈ)
+#     vá thêm RowContentBindStage -> khoá hiện "Bạn có một tin nhắn mới"
 #
-#     QUY TẮC ĐANG DÙNG - kín theo cấu trúc, không phụ thuộc thời điểm:
+#   Nên bản vá thứ hai là BẮT BUỘC, không phải tuỳ chọn: nó chặn đổi row sang
+#   focusContent, tức là màn hình khoá luôn dùng row đã redact. Thông báo thật
+#   của Xiaomi không bị ảnh hưởng vì cờ nền tảng của chúng = true.
 #
-#       promoted = FEATURE_DYNAMIC_ISLAND
-#                  && (visibility != VISIBILITY_PRIVATE
-#                      || lock_screen_allow_private_notifications != 0)
+#   MÀN HÌNH KHOÁ - không phải vá thêm gì. Plugin đã có sẵn:
+#     DynamicIslandExternalStateRepository.isKeyguardShowing()  (StateFlow)
+#     broadcast action_keyguard_showing / extra_keyguard_showing
+#     DynamicIslandWindowViewController.lockScreen(Z)
+#       -> TempHiddenType.SCREEN_LOCKED, screenLocked, unlockFromScreenLocked
+#     DynamicIslandWindowView.onKeyguardShowing(Z)
+#   Đo trên máy thật: post thông báo KHI ĐANG KHOÁ vẫn tạo island data, nhưng
+#   ngay sau đó log ghi isToScreenLockNoAnimation=true và
+#   BigIslandToTempHidden -> island không hiện. Đúng yêu cầu.
 #
-#     Nghĩa là chỉ đẩy vào island khi nội dung đó VỐN ĐƯỢC PHÉP hiện trên màn
-#     hình khoá. Nếu người dùng đã chọn "hiện mọi nội dung" thì island chạy cho
-#     tất cả và không có gì để lộ; nếu đang chọn che thì thông báo private
-#     không vào island, đổi lại màn hình khoá giữ nguyên việc che.
-#
-#     Hệ quả cần biết: với lock_screen_allow_private_notifications=0 (mặc định
-#     của phần lớn máy), hầu hết app đăng thông báo visibility=PRIVATE nên sẽ
-#     KHÔNG lên island. Muốn island phủ mọi app thì bật "hiện mọi nội dung"
-#     trên màn hình khoá. Đây là đánh đổi thật, không phải lỗi.
-#
-#     Khe hở còn lại: đổi cài đặt từ 1 -> 0 khi đã có thông báo promoted thì
-#     thông báo cũ vẫn lộ tới khi được post lại. Hiếm và do người dùng tự đổi.
-#
-#     Lấy Context qua ActivityThread.getApplication() (plugin chạy trong tiến
-#     trình SystemUI nên có sẵn). Mọi lỗi đều .catch Throwable và trả FALSE:
-#     fail-closed, thà mất tính năng hơn lộ nội dung.
-#
-#     BẪY ĐÃ SẬP: bản đầu của quy tắc này gọi getNotification() mà quên kiểm
-#     null, trong khi DynamicIslandBaseContentView.updateBackgroundBg gọi
-#     isNotificationPromotedOngoing(null). SystemUI crash 6 lần
-#     (NullPointerException) rồi máy tự reboot. Bản gốc của Xiaomi có sẵn
-#     'if-eqz p0' nên đừng bỏ. Bản kế tiếp lại đảo nhánh (if-eqz thay vì
-#     if-nez ở chỗ kiểm visibility) nên gate không có tác dụng - kiểm bằng
-#     log 'is not focus notification' trước khi tin là xong.
-#
-#     Giữ cả FEATURE_DYNAMIC_ISLAND: tắt island bằng
-#     persist.sys.feature.island=false thì UI island không được dựng, đẩy
-#     thông báo vào đó chỉ tạo nhánh chết.
+#   BẪY ĐÃ SẬP (ghi lại để không lặp):
+#   - Gọi getNotification() mà quên kiểm null -> DynamicIslandBaseContentView
+#     .updateBackgroundBg gọi isNotificationPromotedOngoing(null) ->
+#     NullPointerException 6 lần -> máy tự reboot. Bản dưới đây có 'if-nez p0'.
+#   - Đảo nhánh (if-eqz thay vì if-nez) -> gate vô hiệu mà không báo lỗi.
+#   - Chỉ vá nhánh drop -> onAuthFailed (xem trên).
+#   - Quên vá RowContentBindStage -> rò rỉ nội dung trên màn hình khoá.
 #
 #   PowerKeeper                          7 method
 #     PadSleepModeController.applySleepConfig   -> return-void (tắt sleep mode)
