@@ -12,15 +12,15 @@
 #   A  mốc khớp hết            -> chèn đúng, các lệnh khác còn nguyên
 #   B  phraseStart không khớp  -> rc 3, file KHÔNG đổi một byte
 #   C  phraseEnd không khớp    -> rc 3, file KHÔNG đổi một byte
-#   D  hideDeviceParams.ini thật trên smali giả lập đời 4.0.7.0 (không còn
-#      .line 282): phải chèn được setVisibility và KHÔNG được nuốt return-void
+#
+# Kịch bản "ẩn card thông số" đã chuyển sang test_hide_device_params.sh: bản vá
+# đó không còn dùng .ini nên không neo vào số thanh ghi / số .line nữa.
 # ---------------------------------------------------------------------------
 set -u
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 STRREP="$REPO/bin/strRep.py"
-INI="$REPO/bin/modfile/UpdateFile/Settings_ROMInformation/hideDeviceParams.ini"
 
 command -v python >/dev/null 2>&1 || { echo "cần python"; exit 1; }
 python -c "import configobj" 2>/dev/null || { echo "cần configobj (pip install ConfigObj)"; exit 1; }
@@ -112,43 +112,6 @@ python "$STRREP" "$WORK/c.ini" "$WORK/c.smali" >/dev/null 2>"$WORK/c.err"
 check "rc = 3 (từ chối)" "$?" "3"
 [ "$(sum "$WORK/c.smali")" = "$before" ] && ok "file không đổi một byte" || bad "file bị ghi"
 grep -q 'phraseEnd' "$WORK/c.err" && ok "stderr nói rõ mốc cuối sai" || bad "stderr không nói gì"
-
-# --- D: hideDeviceParams.ini thật, smali kiểu 4.0.7.0 -----------------------
-echo "D. hideDeviceParams.ini thật trên smali 4.0.7.0 (không có .line 282)"
-mkdir -p "$WORK/d"
-cat > "$WORK/d/MiuiMyDeviceSettings\$2.smali" <<'EOF'
-.class Lcom/android/settings/device/MiuiMyDeviceSettings$2;
-.super Ljava/lang/Object;
-.implements Landroid/view/View$OnClickListener;
-
-.method public onClick(Landroid/view/View;)V
-    .locals 8
-    const/4 v6, 0x1
-    .line 279
-    iget-object v2, p0, Lcom/android/settings/device/MiuiMyDeviceSettings$2;->this$0:Lcom/android/settings/device/MiuiMyDeviceSettings;
-    .line 280
-    invoke-virtual {v2}, Lcom/android/settings/device/MiuiMyDeviceSettings;->getActivity()Landroidx/fragment/app/FragmentActivity;
-    move-result-object v2
-    .line 281
-    invoke-virtual/range {v2 .. v7}, Lcom/android/settings/device/DeviceBasicInfoPresenter;->showGridView(Landroid/view/View;Ljava/lang/String;Ljava/lang/String;ZLandroid/view/View$OnClickListener;)V
-    return-void
-.end method
-EOF
-F="$WORK/d/MiuiMyDeviceSettings\$2.smali"
-python "$STRREP" "$INI" "$F" >/dev/null 2>"$WORK/d.err"
-check "rc = 0" "$?" "0"
-grep -q 'setVisibility(I)V' "$F" && ok "đã chèn setVisibility" || bad "không chèn setVisibility: $(cat "$WORK/d.err")"
-grep -q 'const/16 v2, 0x8' "$F" && ok "hằng số 0x8 đúng" || bad "thiếu const/16 v2, 0x8"
-grep -q 'return-void' "$F" && ok "return-void còn nguyên (bản cũ nuốt mất)" || bad "return-void bị nuốt"
-grep -q 'showGridView' "$F" && ok "lệnh gọi gốc còn nguyên" || bad "lệnh gọi gốc bị mất"
-grep -q '^\.method public onClick' "$F" && ok "khai báo method còn nguyên" || bad "method bị mất"
-grep -q 'iget-object v2, p0' "$F" && ok "lệnh trước đó còn nguyên" || bad "lệnh trước bị mất"
-# Chạy lần hai: skipIf phải chặn, trả 4, file không đổi.
-before=$(sum "$F")
-python "$STRREP" "$INI" "$F" >/dev/null 2>&1
-check "chạy lại trả 4 (đã áp rồi)" "$?" "4"
-[ "$(sum "$F")" = "$before" ] && ok "chạy lại không nhân đôi" || bad "chạy lại làm đổi file"
-[ "$(grep -c 'setVisibility(I)V' "$F")" = "1" ] && ok "chỉ một khối setVisibility" || bad "setVisibility bị nhân đôi"
 
 echo
 if [ "$FAIL" -eq 0 ]; then

@@ -34,6 +34,9 @@ build_date=$(TZ=Asia/Ho_Chi_Minh date +"%y%m%d")
 
 APKEDITOR="java -jar $WORK_DIR/bin/apktool/apke.jar"
 repS="python3 $WORK_DIR/bin/strRep.py"
+# Vá "ẩn card thông số": đọc số thanh ghi từ chính lệnh gọi showGridView thay vì
+# neo vào {v2 .. v7} như hideDeviceParams.ini cũ (đã xoá - xem đầu file .py).
+HIDE_TOOL="$WORK_DIR/bin/tools/patch_hide_device_params.py"
 SRC_DIR="$WORK_DIR/bin/modfile/UpdateFile/Settings_ROMInformation"
 WORK_ROOT="$WORK_DIR/.settings_patch"
 
@@ -911,23 +914,29 @@ PYEOF
     local pb
     pb=$(find "$out" -type f -name 'MiuiMyDeviceSettings$2.smali' 2>/dev/null | head -n 1)
     if [ -n "$pb" ] && [ -f "$pb" ]; then
-        if [ -f "$SRC_DIR/hideDeviceParams.ini" ]; then
-            local b_before b_after rerr rc
+        # Không dùng .ini nữa: .ini phải neo vào ĐÚNG một dòng với số thanh ghi
+        # cụ thể ({v2 .. v7}), mà đó là thứ trình biên dịch tự chọn - base
+        # 4.0.7.0 đổi bộ thanh ghi là mất bản vá. Tool này đọc số thanh ghi
+        # ngay từ lệnh gọi rồi tự tính, nên không phụ thuộc bản ROM.
+        if [ -f "$HIDE_TOOL" ]; then
+            local b_before b_after rerr rc regs
             b_before=$(md5sum "$pb" | cut -d' ' -f1)
-            # Giữ stderr lại: strRep giờ nói rõ mốc nào không khớp. Nuốt nó đi
-            # thì log chỉ còn "KHONG khop" mà không biết vì sao.
-            rerr=$($repS "$SRC_DIR/hideDeviceParams.ini" "$pb" 2>&1 >/dev/null)
+            # stdout = "v2 v3" (thanh ghi đã dùng), stderr = lý do khi trượt.
+            # Tách hai luồng ra file: gộp 2>&1 rồi đọc $? sau một phép gán khác
+            # là mất mã thoát, và biến "regs" sẽ chứa thông báo lỗi.
+            regs=$(python3 "$HIDE_TOOL" "$pb" 2>"$work/hide.err")
             rc=$?
+            rerr=$(cat "$work/hide.err" 2>/dev/null)
             b_after=$(md5sum "$pb" | cut -d' ' -f1)
             if [ "$rc" -eq 4 ]; then
                 mods "Settings: smali patch 'hideDeviceParams' - đã áp trước đó"
-            elif [ "$b_before" = "$b_after" ]; then
-                warn "Settings: smali patch 'hideDeviceParams' KHONG khop (callback da doi?)"
+            elif [ "$rc" -ne 0 ] || [ "$b_before" = "$b_after" ]; then
+                warn "Settings: smali patch 'hideDeviceParams' KHONG khop"
                 [ -n "$rerr" ] && printf '%s\n' "$rerr" | while IFS= read -r ln; do
                     [ -n "$ln" ] && warn "  $ln"
                 done
             else
-                mods "Settings: smali patch 'hideDeviceParams' OK"
+                mods "Settings: smali patch 'hideDeviceParams' OK (thanh ghi $regs)"
             fi
         fi
     else
