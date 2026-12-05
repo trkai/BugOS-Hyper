@@ -284,6 +284,9 @@ def main(argv):
     resolved = 0
     seen = set()
     injected = set()
+    # Có method nào bị loại vì lý do cứng không. Dùng cho mã thoát thay vì
+    # `bad`, vì `bad` đếm tham chiếu đã khử trùng.
+    any_bad = False
 
     # Chế độ --prune: bảng patch sinh từ một base, còn build có thể chạy trên
     # base khác (máy khác / bản ROM khác). Thay vì "hỏng một method là chết cả
@@ -352,10 +355,15 @@ def main(argv):
                     # y như tham chiếu hỏng - apply_patches.py sẽ trả exit 2 và
                     # cả file không được vá.
                     if not prune_path:
-                        bad += 1
+                        any_bad = True
                     continue
 
                 ref_bad = False
+                # Thành viên hỏng ĐẦU TIÊN, để dòng BỎ nói rõ vì sao. Không có
+                # nó thì log chỉ còn "bỏ 3" mà người đọc không biết bỏ cái gì -
+                # đúng lỗ hổng gặp ở build dada 05/12/2026 (ba method Greeze bị
+                # loại qua nhánh này, và nhánh này khi đó không in dòng nào).
+                first_bad = None
                 for line in body:
                     line = line.strip()
                     if not line or line.startswith(("#", ".", ":")):
@@ -380,6 +388,8 @@ def main(argv):
                             # không dám khẳng định thiếu.
                             continue
                         ref_bad = True
+                        if first_bad is None:
+                            first_bad = "%s->%s" % (tcls, want)
                         key = (kind, tcls, want)
                         if key in seen:
                             continue
@@ -390,7 +400,14 @@ def main(argv):
                         print("             %s" % line)
 
                 if ref_bad:
-                    drop.setdefault(fname, {})[sig] = "thân hàm trỏ vào thành viên không tồn tại"
+                    reason = "thân hàm gọi %s (không có trên base)" % first_bad
+                    drop.setdefault(fname, {})[sig] = reason
+                    print("BỎ     %-6s %s -> %s  (%s)" % ("METHOD", cls, sig, reason))
+                    # Mã thoát tính theo any_bad, không theo `bad`: `bad` đếm
+                    # tham chiếu hỏng đã khử trùng, nên một method có thể bị loại
+                    # mà không tăng `bad` (member đó đã báo ở method khác).
+                    if not prune_path:
+                        any_bad = True
 
         # Xuất bảng đã lọc. Giữ nguyên "added" / "_newfile" / "_body": chúng tạo
         # thành viên MỚI nên không có gì trên base để đối chiếu, và bỏ chúng đi
@@ -437,7 +454,7 @@ def main(argv):
         # này là báo sai - phải thoát khác 0 để không ai tin nhầm.
         print("CANH BAO: khong phan giai duoc tham chieu nao - cay smali khong khop bang patch")
         return 2
-    return 0 if bad == 0 else 1
+    return 0 if not any_bad else 1
 
 
 if __name__ == "__main__":

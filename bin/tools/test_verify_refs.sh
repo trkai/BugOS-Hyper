@@ -257,6 +257,27 @@ d=json.load(open(r'$WORK/l-out.json'))
 print('yes' if 'com/foo/Moi.smali' in d and 'com/foo/Bar.smali' not in d else 'no')")
 check "giữ _newfile, bỏ lớp rỗng" "$keepnew" "yes"
 
+echo "== M. prune: method bị loại vì THAM CHIẾU phải có dòng BỎ nêu đích danh =="
+# Lỗ hổng thật gặp ở build dada 05/12/2026: nhánh loại vì tham chiếu hỏng chỉ
+# ghi vào drop[] mà không in dòng nào, nên log chỉ còn "bỏ 3" - người đọc không
+# biết ba method nào, cũng không biết thiếu thành viên gì để mà sinh lại bảng.
+python3 - "$WORK/m.json" <<'PY'
+import json, sys
+json.dump({"com/foo/Bar.smali": {"methods": {
+    "public hong(I)V": ['.method public hong(I)V',
+                        '    invoke-direct {v0, p0, p1}, Lcom/foo/Bar$1;-><init>(Lcom/foo/Bar;II)V'],
+}}}, open(sys.argv[1], "w"), ensure_ascii=False)
+PY
+r=$(run_prune m m-out.json)
+case "${r#*|}" in
+    *'BỎ'*'public hong(I)V'*) ok "có dòng BỎ";;
+    *) bad "thiếu dòng BỎ cho method bị loại vì tham chiếu";;
+esac
+case "${r#*|}" in
+    *'Bar$1-><init>(Lcom/foo/Bar;II)V'*) ok "nêu đúng thành viên thiếu";;
+    *) bad "dòng BỎ không nêu thành viên thiếu";;
+esac
+
 echo
 echo "-------------------------------------------"
 echo "PASS $PASS   FAIL $FAIL"
