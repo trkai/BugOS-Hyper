@@ -365,6 +365,7 @@ cat > "$WORK/tree/com/foo/Baz\$2.smali" <<'SMALI'
 SMALI
 r=$(run_prune o p-out.json)
 case "${r#*|}" in *'[prune] total=1 kept=0 dropped=1'*) ok "không đoán bừa, bỏ method";; *) bad "đã đoán bừa";; esac
+case "${r#*|}" in *'2 lớp cùng khai EnclosingMethod'*) ok "nói rõ vì sao không chữa";; *) bad "thiếu lý do không chữa";; esac
 rm -f "$WORK/tree/com/foo/Baz\$2.smali"
 
 echo

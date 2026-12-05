@@ -258,13 +258,17 @@ def lookup(index, cls, want, kind, seen=None):
     return None if unknown else False
 
 
-def find_candidates(index, cls, want, kind, limit=3):
+def find_candidates(index, cls, want, kind, limit=10):
     """Lớp KHÁC trong cây có đúng thành viên đang bị báo thiếu.
 
     Vì sao cần: khi trinh biên dịch đánh số lại lớp ẩn danh (Foo$11 -> Foo$12),
     thân hàm cũ gọi Foo$11-><init>(...) và bị báo thiếu - trong khi lớp đúng vẫn
-    nằm đó, chỉ mang số khác. Chỉ ra ứng viên biến "bỏ cả method" thành "sửa một
-    con số trong bảng patch".
+    nằm đó, chỉ mang số khác.
+
+    Sắp xếp theo tên: bản trước lấy 3 cái đầu theo thứ tự os.walk, mà thứ tự đó
+    đổi giữa các lần chạy -> cùng một ROM cho hai danh sách khác nhau (build
+    14:22 ra $18/$14, build 14:40 ra $6/$CallbackDeathRecipient). Danh sách
+    không ổn định thì không dùng để kết luận được gì.
 
     Chỉ tìm trong các lớp CÙNG tên gốc (Foo$* của chính Foo) để không gợi ý một
     lớp chẳng liên quan chỉ vì tình cờ trùng chữ ký.
@@ -272,17 +276,17 @@ def find_candidates(index, cls, want, kind, limit=3):
     key = "m" if kind == "METHOD" else "f"
     stem = cls.split("$", 1)[0]
     out = []
-    for c, e in index.items():
+    for c in sorted(index):
         if c == cls or not c.startswith(stem + "$"):
             continue
-        if want in e.get(key, ()):
+        if want in index[c].get(key, ()):
             out.append(c)
-            if len(out) >= limit:
-                break
+    if len(out) > limit:
+        return ", ".join(out[:limit]) + " ... (+%d nữa)" % (len(out) - limit)
     return ", ".join(out)
 
 
-def heal_refs(index, cls, sig, body):
+def heal_refs(index, cls, sig, body, enc_total=0):
     """Đổi số lớp ẩn danh bị đánh số lại, dựa vào annotation EnclosingMethod.
 
     Vì sao cần: bảng patch lưu nguyên thân hàm, trong đó có
@@ -295,12 +299,14 @@ def heal_refs(index, cls, sig, body):
     EnclosingMethod chỉ rõ nó thuộc lớp + method + chữ ký nào. Đối chiếu ba thứ
     đó là biết ngay lớp đúng, không phải đoán theo số.
 
-    Trả (thân mới, [(số cũ, số mới)]). Không chắc chắn thì trả nguyên trạng -
-    thà bỏ method còn hơn đoán bừa rồi ghi thân hàm sai vào system_server.
+    Trả (thân mới, [(số cũ, số mới)], ghi chú). Không chắc chắn thì trả nguyên
+    trạng - thà bỏ method còn hơn đoán bừa rồi ghi thân hàm sai vào
+    system_server. Ghi chú nói RÕ vì sao không chữa được, vì "0 lớp tự sửa"
+    không cho biết là do annotation bị strip hay do có nhiều ứng viên.
     """
     m = RE_KEY.match(sig.strip())
     if not m:
-        return body, []
+        return body, [], ""
     name, args, ret = m.group(1), m.group(2), m.group(3)
     desc = "(%s)%s" % (args, ret)
 
@@ -312,18 +318,25 @@ def heal_refs(index, cls, sig, body):
             if mm.group(1) not in index:
                 missing.add(mm.group(1))
     if not missing:
-        return body, []
+        return body, [], ""
 
     # Lớp ẩn danh thuộc ĐÚNG method đang vá, theo lời trình biên dịch.
     # Bỏ $$ExternalSyntheticLambda: lambda do trình biên dịch sinh, không phải
     # lớp ẩn danh mà `new-instance` trong thân hàm đang nhắm tới. Thay bằng nó
     # thì cú pháp ctor không còn khớp và ngữ nghĩa cũng khác.
-    owned = [c for c, e in index.items()
-             if e.get("e") and e["e"][0] == cls and e["e"][1] == name and e["e"][2] == desc
+    owned = [c for c in sorted(index)
+             if index[c].get("e") and index[c]["e"][0] == cls
+             and index[c]["e"][1] == name and index[c]["e"][2] == desc
              and "$$ExternalSyntheticLambda" not in c]
+
+    if not owned:
+        if enc_total == 0:
+            return body, [], "cây smali không còn EnclosingMethod (bị strip) - không tự chữa được"
+        return body, [], "không lớp nào khai EnclosingMethod cho method này"
 
     new_body = list(body)
     changes = []
+    note = ""
     for old in sorted(missing):
         # Chữ ký constructor mà thân hàm đang gọi - dùng để phân biệt khi một
         # method có nhiều lớp ẩn danh (freezeFloatWins, thawUid đều vậy).
@@ -336,11 +349,14 @@ def heal_refs(index, cls, sig, body):
                 break
         cands = [c for c in owned if want_ctor is None or want_ctor in index[c]["m"]]
         if len(cands) != 1:
+            note = "%d lớp cùng khai EnclosingMethod cho method này - không phân biệt được" % len(cands)
             continue
         new = cands[0]
         new_body = [l.replace("L%s;" % old, "L%s;" % new) for l in new_body]
         changes.append((old, new))
-    return new_body, changes
+    if changes and not note:
+        note = ""
+    return new_body, changes, note
 
 
 def main(argv):
@@ -385,7 +401,11 @@ def main(argv):
     for r in roots:
         sys.stderr.write("index %s ...\n" % r)
         index_tree(r, index)
-    sys.stderr.write("  %d class\n" % len(index))
+    # Đếm lớp có EnclosingMethod: nếu bằng 0 thì cả cây đã bị strip annotation,
+    # và bước tự chữa lớp ẩn danh chắc chắn không chạy được - nói thẳng ra thay
+    # vì để log chỉ ghi "0 lớp tự sửa" mà không rõ nguyên nhân.
+    enc_total = sum(1 for e in index.values() if e.get("e"))
+    sys.stderr.write("  %d class (%d co EnclosingMethod)\n" % (len(index), enc_total))
 
     bad = 0
     checked = 0
@@ -469,8 +489,9 @@ def main(argv):
 
                 # Đa thiết bị: trước khi kết luận "hỏng", thử tìm lại đúng lớp
                 # ẩn danh theo EnclosingMethod. Sửa được thì dùng thân đã sửa.
+                heal_note = ""
                 if prune_path:
-                    body, fixed = heal_refs(index, cls, sig, body)
+                    body, fixed, heal_note = heal_refs(index, cls, sig, body, enc_total)
                     if fixed:
                         for old, new in fixed:
                             print("HEAL   %s -> %s" % (old, new))
@@ -548,6 +569,8 @@ def main(argv):
                         cand = find_candidates(index, fcls, fwant, fkind)
                         if cand:
                             reason += " | cùng chữ ký trên base này: %s" % cand
+                    if heal_note:
+                        reason += " | " + heal_note
                     drop.setdefault(fname, {})[sig] = reason
                     print("BỎ     %-6s %s -> %s  (%s)" % ("METHOD", cls, sig, reason))
                     # Mã thoát tính theo any_bad, không theo `bad`: `bad` đếm
