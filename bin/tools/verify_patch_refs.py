@@ -126,9 +126,32 @@ def index_tree(root, index):
             # class đều "không có trong cây" -> bỏ qua hết -> báo 0 lỗi sai.
             cls = os.path.relpath(path, root).replace(os.sep, "/")[: -len(".smali")]
             entry = index.setdefault(cls, {"m": set(), "f": set(), "s": set()})
+            # EnclosingMethod: trình biên dịch tự ghi lớp ẩn danh này thuộc
+            # method nào. Đây là sự thật của base, không phải suy đoán - dùng để
+            # tìm lại đúng lớp khi nó bị đánh số lại ở base khác.
+            enc = None
+            enc_parts = []
             try:
                 with open(path, "r", encoding="utf-8", errors="replace") as f:
                     for line in f:
+                        s = line.strip()
+                        if enc is not None:
+                            if s.startswith(".end annotation"):
+                                if len(enc_parts) >= 3:
+                                    outer = enc_parts[0]
+                                    if outer.startswith("L") and outer.endswith(";"):
+                                        outer = outer[1:-1]
+                                    enc = (outer, enc_parts[1], enc_parts[2])
+                                    entry["e"] = enc
+                                enc = None
+                                continue
+                            for mm in re.finditer(r'"([^"]*)"', s):
+                                enc_parts.append(mm.group(1))
+                            continue
+                        if s.startswith(".annotation system Ldalvik/annotation/EnclosingMethod;"):
+                            enc = "start"
+                            enc_parts = []
+                            continue
                         if line.startswith(".method"):
                             m = RE_METHOD.match(line.rstrip())
                             if m:
@@ -259,6 +282,67 @@ def find_candidates(index, cls, want, kind, limit=3):
     return ", ".join(out)
 
 
+def heal_refs(index, cls, sig, body):
+    """Đổi số lớp ẩn danh bị đánh số lại, dựa vào annotation EnclosingMethod.
+
+    Vì sao cần: bảng patch lưu nguyên thân hàm, trong đó có
+        new-instance v12, Lcom/foo/Bar$12;
+        invoke-direct {v12, ...}, Lcom/foo/Bar$12;-><init>(...ILjava/lang/String;Ljava/lang/String;)V
+    Base khác đánh số lớp ẩn danh khác đi -> $12 vẫn tồn tại nhưng là lớp KHÁC,
+    constructor khác chữ ký -> NoSuchMethodError lúc chạy.
+
+    Trình biên dịch có ghi lại sự thật này: mỗi lớp ẩn danh mang annotation
+    EnclosingMethod chỉ rõ nó thuộc lớp + method + chữ ký nào. Đối chiếu ba thứ
+    đó là biết ngay lớp đúng, không phải đoán theo số.
+
+    Trả (thân mới, [(số cũ, số mới)]). Không chắc chắn thì trả nguyên trạng -
+    thà bỏ method còn hơn đoán bừa rồi ghi thân hàm sai vào system_server.
+    """
+    m = RE_KEY.match(sig.strip())
+    if not m:
+        return body, []
+    name, args, ret = m.group(1), m.group(2), m.group(3)
+    desc = "(%s)%s" % (args, ret)
+
+    # Lớp ẩn danh mà thân hàm nhắc tới nhưng base này không có.
+    missing = set()
+    pat = re.compile(r"L(%s\$[0-9]+);" % re.escape(cls))
+    for line in body:
+        for mm in pat.finditer(line):
+            if mm.group(1) not in index:
+                missing.add(mm.group(1))
+    if not missing:
+        return body, []
+
+    # Lớp ẩn danh thuộc ĐÚNG method đang vá, theo lời trình biên dịch.
+    # Bỏ $$ExternalSyntheticLambda: lambda do trình biên dịch sinh, không phải
+    # lớp ẩn danh mà `new-instance` trong thân hàm đang nhắm tới. Thay bằng nó
+    # thì cú pháp ctor không còn khớp và ngữ nghĩa cũng khác.
+    owned = [c for c, e in index.items()
+             if e.get("e") and e["e"][0] == cls and e["e"][1] == name and e["e"][2] == desc
+             and "$$ExternalSyntheticLambda" not in c]
+
+    new_body = list(body)
+    changes = []
+    for old in sorted(missing):
+        # Chữ ký constructor mà thân hàm đang gọi - dùng để phân biệt khi một
+        # method có nhiều lớp ẩn danh (freezeFloatWins, thawUid đều vậy).
+        want_ctor = None
+        cpat = re.compile(r"L%s;-><init>\(([^)]*)\)V" % re.escape(old))
+        for line in body:
+            mm = cpat.search(line)
+            if mm:
+                want_ctor = "<init>(%s)V" % mm.group(1)
+                break
+        cands = [c for c in owned if want_ctor is None or want_ctor in index[c]["m"]]
+        if len(cands) != 1:
+            continue
+        new = cands[0]
+        new_body = [l.replace("L%s;" % old, "L%s;" % new) for l in new_body]
+        changes.append((old, new))
+    return new_body, changes
+
+
 def main(argv):
     roots = []
     pdir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -322,6 +406,7 @@ def main(argv):
     # thoái hoá về "ROM gốc", không phải "ROM vá nửa vời".
     drop = {}          # fname -> {sig gốc trong bảng: lý do}
     pruned_table = {}
+    healed = {}        # (fname, sig) -> thân đã sửa số lớp ẩn danh
     tbl_total = 0
 
     for path in tables:
@@ -381,6 +466,15 @@ def main(argv):
                     if not prune_path:
                         any_bad = True
                     continue
+
+                # Đa thiết bị: trước khi kết luận "hỏng", thử tìm lại đúng lớp
+                # ẩn danh theo EnclosingMethod. Sửa được thì dùng thân đã sửa.
+                if prune_path:
+                    body, fixed = heal_refs(index, cls, sig, body)
+                    if fixed:
+                        for old, new in fixed:
+                            print("HEAL   %s -> %s" % (old, new))
+                        healed[(fname, sig)] = body
 
                 ref_bad = False
                 # Thành viên hỏng ĐẦU TIÊN, để dòng BỎ nói rõ vì sao. Không có
@@ -471,7 +565,11 @@ def main(argv):
             for fname, ent in table.items():
                 rest = {k: v for k, v in ent.items() if k != "methods"}
                 gone = drop.get(fname, {})
-                keep = {s: b for s, b in (ent.get("methods") or {}).items() if s not in gone}
+                keep = {}
+                for s, b in (ent.get("methods") or {}).items():
+                    if s in gone:
+                        continue
+                    keep[s] = healed.get((fname, s), b)
                 if keep:
                     rest["methods"] = keep
                 if keep or rest.get("added") or rest.get("_newfile") or rest.get("_body"):

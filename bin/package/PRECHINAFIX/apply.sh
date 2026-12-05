@@ -192,6 +192,7 @@ case "$MINMATCH" in ''|*[!0-9]*) MINMATCH=85 ;; esac
 VAKEEP=0
 VADROP=0
 VASKIP=0
+VAHEAL=0
 
 # ---------------------------------------------------------------------------
 # Lắp lại dex, tự xử lý class mà smali không ghi được.
@@ -406,7 +407,7 @@ verify_refs() {
 TABLE_USE=""
 prepare_table() {
     local tree="$1" pj="$2" label="$3" outp="$4"
-    local out rc line total kept dropped pct
+    local out rc line total kept dropped pct nheal
 
     TABLE_USE=""
 
@@ -459,6 +460,18 @@ prepare_table() {
         done
         [ "$dropped" -gt 25 ] && warn_msg "    ... và $((dropped - 25)) method nữa"
         VADROP=$((VADROP + dropped))
+    fi
+
+    # Lớp ẩn danh bị đánh số lại đã được tự sửa theo EnclosingMethod - method
+    # vẫn vá được, chỉ là thân hàm trỏ sang đúng số của base này.
+    nheal=$(printf '%s\n' "$out" | grep -c '^HEAL ')
+    case "$nheal" in ''|*[!0-9]*) nheal=0 ;; esac
+    if [ "$nheal" -gt 0 ]; then
+        warn_msg "$label: tự sửa $nheal lớp ẩn danh bị đánh số lại (theo EnclosingMethod của dex)"
+        printf '%s\n' "$out" | grep '^HEAL ' | head -n 10 | while IFS= read -r l; do
+            warn_msg "    ${l#HEAL   }"
+        done
+        VAHEAL=$((VAHEAL + nheal))
     fi
 
     VAKEEP=$((VAKEEP + kept))
@@ -695,8 +708,8 @@ fi
 # Dòng "base khác" phải in kể cả khi mọi thứ xanh: người build cần biết ROM
 # này thiếu bao nhiêu phần so với bản build trên base gốc. Không có dòng này
 # thì một bản cho máy khác trông y hệt bản đầy đủ.
-if [ "$VADROP" -gt 0 ] || [ "$VASKIP" -gt 0 ]; then
-    warn_msg "PRECHINAFIX: base này khác base sinh bảng patch - $VAKEEP method áp được, $VADROP method giữ nguyên bản gốc, $VASKIP file bị bỏ"
+if [ "$VADROP" -gt 0 ] || [ "$VASKIP" -gt 0 ] || [ "$VAHEAL" -gt 0 ]; then
+    warn_msg "PRECHINAFIX: base này khác base sinh bảng patch - $VAKEEP method áp được, $VADROP method giữ nguyên bản gốc, $VASKIP file bị bỏ, $VAHEAL lớp ẩn danh tự sửa số"
     warn_msg "  Chế độ đa thiết bị (prechinafix_prune=true). Không method nào bị thay bằng thân hàm của base khác,"
     warn_msg "  nên không thể có NoSuchMethodError. Muốn đầy đủ cho máy này: sinh lại bảng patch từ base của nó."
 fi

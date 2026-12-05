@@ -89,6 +89,33 @@ cat > "$WORK/tree/com/foo/Child.smali" <<'SMALI'
 .end method
 SMALI
 
+# Bộ ba cho kịch bản "chữa lành": Baz.vien có một lớp ẩn danh, và trình biên
+# dịch ghi rõ nó thuộc method nào qua annotation EnclosingMethod.
+cat > "$WORK/tree/com/foo/Baz.smali" <<'SMALI'
+.class public Lcom/foo/Baz;
+.super Ljava/lang/Object;
+.method public vien(I)V
+    .registers 2
+    return-void
+.end method
+SMALI
+
+cat > "$WORK/tree/com/foo/Baz\$1.smali" <<'SMALI'
+.class public Lcom/foo/Baz$1;
+.super Ljava/lang/Object;
+.annotation system Ldalvik/annotation/EnclosingMethod;
+    value = {
+        "Lcom/foo/Baz;",
+        "vien",
+        "(I)V"
+    }
+.end annotation
+.method constructor <init>(Lcom/foo/Baz;I)V
+    .registers 3
+    return-void
+.end method
+SMALI
+
 # --- bảng patch: mỗi kịch bản một file ------------------------------------
 mkpatch() {   # <tên> <thân hàm...>
     local name="$1"; shift
@@ -293,6 +320,52 @@ case "${r#*|}" in
     *'cùng chữ ký trên base này: com/foo/Bar$2'*) ok "gợi ý đúng Bar\$2";;
     *) bad "không gợi ý được lớp đúng";;
 esac
+
+echo "== O. chữa lành: lớp ẩn danh đánh số lại -> tự đổi số theo EnclosingMethod =="
+# Baz\$1 khai EnclosingMethod = (Baz, vien, (I)V). Bảng patch gọi Baz\$9 (số của
+# base khác) với đúng chữ ký ctor của Baz\$1 -> phải tự đổi \$9 -> \$1 và vá được,
+# KHÔNG bỏ method.
+python3 - "$WORK/o.json" <<'PY'
+import json, sys
+json.dump({"com/foo/Baz.smali": {"methods": {
+    "public vien(I)V": ['.method public vien(I)V',
+                        '    new-instance v0, Lcom/foo/Baz$9;',
+                        '    invoke-direct {v0, p0, p1}, Lcom/foo/Baz$9;-><init>(Lcom/foo/Baz;I)V',
+                        '    return-void'],
+}}}, open(sys.argv[1], "w"), ensure_ascii=False)
+PY
+r=$(run_prune o o-out.json)
+check "mã thoát" "${r%%|*}" "0"
+case "${r#*|}" in *'[prune] total=1 kept=1 dropped=0'*) ok "không bỏ method nào";; *) bad "vẫn bỏ method";; esac
+case "${r#*|}" in *'HEAL   com/foo/Baz$9 -> com/foo/Baz$1'*) ok "báo đã đổi số";; *) bad "không báo HEAL";; esac
+fixed=$(python3 -c "
+import json
+b=json.load(open(r'$WORK/o-out.json'))['com/foo/Baz.smali']['methods']['public vien(I)V']
+t='\n'.join(b)
+print('yes' if 'Baz\$1;-><init>' in t and 'Baz\$9' not in t else 'no')")
+check "thân hàm đã trỏ lớp đúng" "$fixed" "yes"
+
+echo "== P. chữa lành: hai lớp cùng chữ ký -> KHÔNG đoán, bỏ method =="
+# Baz\$2 cũng khai EnclosingMethod = (Baz, vien, (I)V) với cùng ctor. Hai ứng
+# viên thì không có căn cứ chọn - phải bỏ method thay vì đoán bừa.
+cat > "$WORK/tree/com/foo/Baz\$2.smali" <<'SMALI'
+.class public Lcom/foo/Baz$2;
+.super Ljava/lang/Object;
+.annotation system Ldalvik/annotation/EnclosingMethod;
+    value = {
+        "Lcom/foo/Baz;",
+        "vien",
+        "(I)V"
+    }
+.end annotation
+.method constructor <init>(Lcom/foo/Baz;I)V
+    .registers 3
+    return-void
+.end method
+SMALI
+r=$(run_prune o p-out.json)
+case "${r#*|}" in *'[prune] total=1 kept=0 dropped=1'*) ok "không đoán bừa, bỏ method";; *) bad "đã đoán bừa";; esac
+rm -f "$WORK/tree/com/foo/Baz\$2.smali"
 
 echo
 echo "-------------------------------------------"
