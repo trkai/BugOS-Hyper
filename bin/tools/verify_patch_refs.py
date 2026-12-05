@@ -28,13 +28,22 @@ Cách làm
 Dùng:
   verify_patch_refs.py <cây smali> [<cây smali> ...] [--patches <thư mục>]
   verify_patch_refs.py <cây smali> --patch-file <một bảng.json>
+  verify_patch_refs.py <cây smali> --patch-file <bảng.json> --prune <bảng-ra.json>
 
 Chế độ --patch-file là cổng chặn lúc build: apply.sh gọi ngay sau khi baksmali
 một dex, TRƯỚC khi áp bảng patch, để bảng hỏng thì build đỏ chứ không ra ROM
 xanh rồi máy tự reboot.
 
-Mã thoát: 0 không có tham chiếu hỏng, 1 có, 2 không phân giải được gì (chỉ ở
-chế độ quét cả thư mục - dấu hiệu cây smali không khớp bảng patch).
+Chế độ --prune là đường ĐA THIẾT BỊ. Bảng patch sinh từ một base; build trên
+máy khác thì một phần bảng không còn đúng. Thay vì chết cả file, --prune ghi ra
+một bảng đã lọc: giữ method chứng minh được là an toàn, loại method còn lại
+(ROM sẽ chạy code gốc của nó). Loại một method không thể gây NoSuchMethodError
+vì không thân hàm nào bị thay. Dòng "[prune] total= kept= dropped=" trên stdout
+để apply.sh quyết định có nên bỏ cả file hay không.
+
+Mã thoát: 0 không có tham chiếu hỏng (hoặc đã prune xong), 1 có, 2 không phân
+giải được gì (chỉ ở chế độ quét cả thư mục - dấu hiệu cây smali không khớp bảng
+patch).
 """
 import json
 import os
@@ -58,6 +67,19 @@ RE_REF = re.compile(
 # Khóa trong "added": "public static foo(ILjava/lang/String;)V" - không có chữ
 # ".method" ở đầu, nên RE_METHOD không dùng lại được.
 RE_KEY = re.compile(r"^(?:[\w\- ]+\s+)?([\w$<>]+)\(([^)]*)\)(\S+)$")
+
+
+def sig_norm(key):
+    """'public freezeFloatWins(Ljava/util/List;...)V' -> 'freezeFloatWins(...)V'.
+
+    Bảng patch ghi khóa kèm access modifier ("public", "private static"...),
+    còn chỉ mục smali chỉ giữ tên + chữ ký. Không chuẩn hoá thì mọi method đều
+    bị coi là "không có trên base" và prune xoá sạch bảng.
+    """
+    m = RE_KEY.match(key.strip())
+    if not m:
+        return key.strip()
+    return "%s(%s)%s" % (m.group(1), m.group(2), m.group(3))
 
 # Thành viên của java.lang.Object, khai sẵn.
 #
@@ -218,6 +240,7 @@ def main(argv):
     pdir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                         "..", "package", "PRECHINAFIX", "patches")
     pfile = None
+    prune_path = None
     args = argv[1:]
     i = 0
     while i < len(args):
@@ -226,6 +249,9 @@ def main(argv):
             i += 2
         elif args[i] == "--patch-file" and i + 1 < len(args):
             pfile = args[i + 1]
+            i += 2
+        elif args[i] == "--prune" and i + 1 < len(args):
+            prune_path = args[i + 1]
             i += 2
         else:
             roots.append(args[i])
@@ -259,6 +285,18 @@ def main(argv):
     seen = set()
     injected = set()
 
+    # Chế độ --prune: bảng patch sinh từ một base, còn build có thể chạy trên
+    # base khác (máy khác / bản ROM khác). Thay vì "hỏng một method là chết cả
+    # file", ghi lại từng method KHÔNG chứng minh được là an toàn rồi xuất một
+    # bảng đã lọc - phần còn lại vẫn vá, phần bị loại giữ nguyên bản gốc của ROM.
+    #
+    # Vì sao an toàn: method bị loại thì KHÔNG bị thay thân, tức ROM chạy đúng
+    # code gốc của nó. Không thể có NoSuchMethodError từ thân hàm cũ. Đây là
+    # thoái hoá về "ROM gốc", không phải "ROM vá nửa vời".
+    drop = {}          # fname -> {sig gốc trong bảng: lý do}
+    pruned_table = {}
+    tbl_total = 0
+
     for path in tables:
         with open(path, encoding="utf-8") as f:
             table = json.load(f)
@@ -290,10 +328,34 @@ def main(argv):
 
         for fname, ent in table.items():
             cls = fname[: -len(".smali")] if fname.endswith(".smali") else fname
+            # Lớp do chính bảng tạo ra (_newfile) thì không có gì để đối chiếu -
+            # nó sẽ được ghi mới, mọi tham chiếu bên trong là của tác giả bảng.
+            is_new = isinstance(ent.get("_body"), str)
             for sig, body in ent.get("methods", {}).items():
                 if not isinstance(body, list):
                     continue
                 checked += 1
+
+                # Hai lý do loại KHÔNG nằm trong thân hàm: bản thân method đích
+                # không còn. apply_patches.py so tên + chữ ký với file smali của
+                # lớp, không tìm thấy thì trả exit 2 và cả file không được vá.
+                reason = None
+                if not is_new:
+                    if cls not in index:
+                        reason = "lớp không có trên base này"
+                    elif sig_norm(sig) not in index[cls]["m"]:
+                        reason = "method không có trên base này"
+                if reason:
+                    drop.setdefault(fname, {})[sig] = reason
+                    print("BỎ     %-6s %s -> %s  (%s)" % ("METHOD", cls, sig, reason))
+                    # Chế độ chặn build: method đích không còn cũng là lỗi cứng,
+                    # y như tham chiếu hỏng - apply_patches.py sẽ trả exit 2 và
+                    # cả file không được vá.
+                    if not prune_path:
+                        bad += 1
+                    continue
+
+                ref_bad = False
                 for line in body:
                     line = line.strip()
                     if not line or line.startswith(("#", ".", ":")):
@@ -317,6 +379,7 @@ def main(argv):
                             # None: có lớp cha nằm ngoài cây đang xét nên
                             # không dám khẳng định thiếu.
                             continue
+                        ref_bad = True
                         key = (kind, tcls, want)
                         if key in seen:
                             continue
@@ -326,8 +389,43 @@ def main(argv):
                         print("             dùng trong %s -> %s" % (cls, sig))
                         print("             %s" % line)
 
+                if ref_bad:
+                    drop.setdefault(fname, {})[sig] = "thân hàm trỏ vào thành viên không tồn tại"
+
+        # Xuất bảng đã lọc. Giữ nguyên "added" / "_newfile" / "_body": chúng tạo
+        # thành viên MỚI nên không có gì trên base để đối chiếu, và bỏ chúng đi
+        # sẽ làm những method được giữ lại gọi vào khoảng trống.
+        if prune_path:
+            kept_ent = {}
+            tbl_total += sum(len(e.get("methods") or {}) for e in table.values())
+            for fname, ent in table.items():
+                rest = {k: v for k, v in ent.items() if k != "methods"}
+                gone = drop.get(fname, {})
+                keep = {s: b for s, b in (ent.get("methods") or {}).items() if s not in gone}
+                if keep:
+                    rest["methods"] = keep
+                if keep or rest.get("added") or rest.get("_newfile") or rest.get("_body"):
+                    kept_ent[fname] = rest
+            pruned_table.update(kept_ent)
+
     print()
     print("đã kiểm %d method, %d tham chiếu nội bộ, %d hỏng" % (checked, resolved, bad))
+
+    if prune_path:
+        dropped = sum(len(v) for v in drop.values())
+        print("[prune] total=%d kept=%d dropped=%d"
+              % (tbl_total, tbl_total - dropped, dropped))
+        try:
+            with open(prune_path, "w", encoding="utf-8", newline="\n") as f:
+                json.dump(pruned_table, f, ensure_ascii=False, indent=1)
+                f.write("\n")
+        except OSError as e:
+            sys.stderr.write("khong ghi duoc bang da loc: %s\n" % e)
+            return 2
+        # Chế độ prune KHÔNG bao giờ chặn build: mọi thứ không chứng minh được
+        # đã bị loại khỏi bảng, phần còn lại chắc chắn áp được.
+        return 0
+
     if resolved == 0:
         if pfile:
             # Bảng hợp lệ vẫn có thể chỉ trỏ ra ngoài cây (framework, thư viện).

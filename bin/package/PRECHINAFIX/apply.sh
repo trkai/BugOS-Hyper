@@ -168,6 +168,32 @@ VAFAIL=0
 REFBROKEN=0
 
 # ---------------------------------------------------------------------------
+# Chế độ ĐA THIẾT BỊ (prechinafix_prune).
+#
+# Bảng patch sinh từ MỘT base (OS4.0.6.0 / annibale). Build cho máy khác hoặc
+# bản ROM khác thì tên lớp, số hiệu lớp ẩn danh và cả danh sách method đều lệch.
+# Bản cũ coi mọi lệch là lỗi cứng -> build đỏ, dù 90% bảng vẫn dùng được.
+#
+# Nay: thẩm định TỪNG method. Method nào không chứng minh được là an toàn thì
+# bị loại khỏi bảng và giữ nguyên code gốc của ROM; phần còn lại vẫn vá. Loại
+# một method KHÔNG THỂ gây NoSuchMethodError (vì không thay thân hàm), nên đây
+# là thoái hoá an toàn về ROM gốc - khác hẳn "vá nửa vời".
+#
+# Chốt an toàn thứ hai: nếu một file khớp dưới MINMATCH% thì bỏ TOÀN BỘ file.
+# Trộn thân hàm của hai base khác nhau trong cùng một lớp còn khó lần hơn là
+# không vá gì - và người dùng vẫn nhận được ROM boot được.
+# ---------------------------------------------------------------------------
+PRUNE=$(grep -m1 '^prechinafix_prune=' "$work_dir/config.env" 2>/dev/null | cut -d= -f2 | tr -d ' \r\n')
+[ -z "$PRUNE" ] && PRUNE=true
+MINMATCH=$(grep -m1 '^prechinafix_min_match=' "$work_dir/config.env" 2>/dev/null | cut -d= -f2 | tr -d ' \r\n')
+case "$MINMATCH" in ''|*[!0-9]*) MINMATCH=85 ;; esac
+
+# Thống kê cho dòng tổng kết: áp được / giữ nguyên bản gốc / bỏ cả file.
+VAKEEP=0
+VADROP=0
+VASKIP=0
+
+# ---------------------------------------------------------------------------
 # Lắp lại dex, tự xử lý class mà smali không ghi được.
 #
 # dexlib2 đôi khi không ghi nổi code_item của MỘT class. Đã gặp thật trên
@@ -366,6 +392,81 @@ verify_refs() {
 }
 
 # ---------------------------------------------------------------------------
+# Chọn bảng patch để áp cho base ĐANG build.
+#
+# prepare_table <cây smali> <bảng gốc> <nhãn> <đường dẫn bảng đã lọc>
+#   trả 0 -> dùng $TABLE_USE (bảng gốc nếu khớp hết, bảng đã lọc nếu có loại)
+#   trả 1 -> bỏ TOÀN BỘ file này (bảng không thuộc base này)
+#
+# Ba nhánh, theo thứ tự:
+#   1. prechinafix_prune=false  -> hành vi cũ: cổng chặn cứng, hỏng là chết.
+#   2. prune bật                -> loại method không chứng minh được, vá phần còn.
+#   3. verifier không chạy được -> dùng nguyên bảng (không có căn cứ để loại).
+# ---------------------------------------------------------------------------
+TABLE_USE=""
+prepare_table() {
+    local tree="$1" pj="$2" label="$3" outp="$4"
+    local out rc line total kept dropped pct
+
+    TABLE_USE=""
+
+    if [ "$PRUNE" != "true" ] || [ ! -f "$TOOLS/verify_patch_refs.py" ]; then
+        verify_refs "$tree" "$pj" "$label" || { REFBROKEN=$((REFBROKEN + 1)); return 1; }
+        TABLE_USE="$pj"
+        return 0
+    fi
+
+    out=$(python3 "$TOOLS/verify_patch_refs.py" "$tree" --patch-file "$pj" --prune "$outp" 2>&1)
+    rc=$?
+    if [ "$rc" -ne 0 ] || [ ! -s "$outp" ]; then
+        warn_msg "$label: không lọc được bảng patch - dùng nguyên bảng"
+        TABLE_USE="$pj"
+        return 0
+    fi
+
+    line=$(printf '%s\n' "$out" | grep -m1 '^\[prune\]')
+    total=$(printf '%s' "$line" | sed -n 's/.*total=\([0-9]*\).*/\1/p')
+    kept=$(printf '%s' "$line" | sed -n 's/.*kept=\([0-9]*\).*/\1/p')
+    dropped=$(printf '%s' "$line" | sed -n 's/.*dropped=\([0-9]*\).*/\1/p')
+    case "$total" in ''|*[!0-9]*) total=0 ;; esac
+    case "$kept" in ''|*[!0-9]*) kept=0 ;; esac
+    case "$dropped" in ''|*[!0-9]*) dropped=0 ;; esac
+
+    # Không có method nào trong bảng (file chỉ gồm "_newfile") - dùng nguyên.
+    if [ "$total" -eq 0 ]; then
+        TABLE_USE="$pj"
+        return 0
+    fi
+
+    if [ "$kept" -eq 0 ]; then
+        warn_msg "$label: bảng patch KHÔNG khớp base này (0/$total) - bỏ toàn bộ file"
+        VASKIP=$((VASKIP + 1))
+        return 1
+    fi
+
+    pct=$((kept * 100 / total))
+    if [ "$pct" -lt "$MINMATCH" ]; then
+        warn_msg "$label: bảng patch chỉ khớp $kept/$total (${pct}% < ${MINMATCH}%) - bỏ toàn bộ file"
+        warn_msg "  Thà không vá còn hơn trộn thân hàm của hai base khác nhau trong một lớp."
+        VASKIP=$((VASKIP + 1))
+        return 1
+    fi
+
+    if [ "$dropped" -gt 0 ]; then
+        warn_msg "$label: giữ $kept/$total method, bỏ $dropped (giữ nguyên bản gốc của ROM)"
+        printf '%s\n' "$out" | grep '^BỎ ' | head -n 25 | while IFS= read -r l; do
+            warn_msg "    ${l#BỎ     }"
+        done
+        [ "$dropped" -gt 25 ] && warn_msg "    ... và $((dropped - 25)) method nữa"
+        VADROP=$((VADROP + dropped))
+    fi
+
+    VAKEEP=$((VAKEEP + kept))
+    TABLE_USE="$outp"
+    return 0
+}
+
+# ---------------------------------------------------------------------------
 # Vá một APK: unpack MỘT lần, vá nhiều dex, repack MỘT lần.
 #
 # Dùng apk_dex_patch.py thay vì tự zip: nó ghi dex ở dạng STORED + canh lề 4
@@ -392,7 +493,7 @@ apply_dex_patch() {
         rm -rf "$tmp"; return 1
     fi
 
-    local d dexname pj applied=0
+    local d dexname pj tbl applied=0
     for d in "$@"; do
         dexname="${d%.dex}"
         pj="$PDIR/${base}-${dexname}.json"
@@ -412,10 +513,9 @@ apply_dex_patch() {
             [ -n "$_jlog" ] && warn_msg "  $_jlog"
             rm -rf "$tmp"; return 1; }
 
-        verify_refs "$tmp/sm/$dexname" "$pj" "$apkname/$d" || {
-            REFBROKEN=$((REFBROKEN + 1))
-            warn_msg "$apkname/$d: KHÔNG vá - sửa bảng patch theo đúng tên ở trên"
-            rm -rf "$tmp"; return 1; }
+        tbl="$tmp/tbl-$dexname.json"
+        prepare_table "$tmp/sm/$dexname" "$pj" "$apkname/$d" "$tbl" || continue
+        pj="$TABLE_USE"
 
         python3 "$TOOLS/apply_patches.py" "$tmp/sm/$dexname" "$pj" || {
             warn_msg "$apkname/$d: patch không áp được đủ - KHÔNG ghi đè APK"
@@ -431,7 +531,7 @@ apply_dex_patch() {
     done
 
     if [ "$applied" -eq 0 ]; then
-        warn_msg "$apkname: không vá được dex nào"
+        warn_msg "$apkname: không vá được dex nào - giữ nguyên file gốc"
         rm -rf "$tmp"; return 0
     fi
 
@@ -466,7 +566,7 @@ apply_jar_patch() {
         rm -rf "$tmp"; return 1
     fi
 
-    local d dexname pj applied=0
+    local d dexname pj tbl applied=0
     for d in "$tmp"/dex/*.dex; do
         [ -f "$d" ] || continue
         dexname="${d##*/}"; dexname="${dexname%.dex}"
@@ -479,10 +579,9 @@ apply_jar_patch() {
             [ -n "$_jlog" ] && warn_msg "  $_jlog"
             rm -rf "$tmp"; return 1; }
 
-        verify_refs "$tmp/sm/$dexname" "$pj" "$name/$dexname" || {
-            REFBROKEN=$((REFBROKEN + 1))
-            warn_msg "$name/$dexname: KHÔNG vá - sửa bảng patch theo đúng tên ở trên"
-            rm -rf "$tmp"; return 1; }
+        tbl="$tmp/tbl-$dexname.json"
+        prepare_table "$tmp/sm/$dexname" "$pj" "$name/$dexname" "$tbl" || continue
+        pj="$TABLE_USE"
 
         python3 "$TOOLS/apply_patches.py" "$tmp/sm/$dexname" "$pj" || {
             warn_msg "$name/$dexname: patch không áp được đủ - KHÔNG ghi đè jar"
@@ -496,7 +595,7 @@ apply_jar_patch() {
     done
 
     if [ "$applied" -eq 0 ]; then
-        warn_msg "$name: không có bảng patch khớp tên dex - bỏ qua"
+        warn_msg "$name: không vá được dex nào - giữ nguyên file gốc"
         rm -rf "$tmp"; return 0
     fi
 
@@ -591,6 +690,15 @@ if [ "$VAFAIL" -gt 0 ]; then
     warn_msg "PRECHINAFIX: xong - $VAFILE file đã vá, $VAFAIL MỤC KHÔNG VÁ ĐƯỢC (xem cảnh báo phía trên; sai chữ ký, COREPATCH phải chạy sau)"
 else
     log_msg "PRECHINAFIX: xong - $VAFILE file đã vá (sai chữ ký, COREPATCH phải chạy sau)"
+fi
+
+# Dòng "base khác" phải in kể cả khi mọi thứ xanh: người build cần biết ROM
+# này thiếu bao nhiêu phần so với bản build trên base gốc. Không có dòng này
+# thì một bản cho máy khác trông y hệt bản đầy đủ.
+if [ "$VADROP" -gt 0 ] || [ "$VASKIP" -gt 0 ]; then
+    warn_msg "PRECHINAFIX: base này khác base sinh bảng patch - $VAKEEP method áp được, $VADROP method giữ nguyên bản gốc, $VASKIP file bị bỏ"
+    warn_msg "  Chế độ đa thiết bị (prechinafix_prune=true). Không method nào bị thay bằng thân hàm của base khác,"
+    warn_msg "  nên không thể có NoSuchMethodError. Muốn đầy đủ cho máy này: sinh lại bảng patch từ base của nó."
 fi
 
 # Bảng patch trỏ vào thành viên đã biến mất là lỗi cứng, khác mọi loại hỏng

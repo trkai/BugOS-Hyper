@@ -39,6 +39,17 @@ cat > "$WORK/tree/com/foo/Bar.smali" <<'SMALI'
     .registers 1
     return-void
 .end method
+# go và hong PHẢI có mặt: bảng patch thật luôn nhắm vào method đã tồn tại trên
+# base. Thiếu chúng thì mọi kịch bản A-K đều rơi vào nhánh "method đích không
+# có" và không kịch bản nào chạm tới phần soi thân hàm.
+.method public go(I)V
+    .registers 2
+    return-void
+.end method
+.method public hong(I)V
+    .registers 2
+    return-void
+.end method
 SMALI
 
 cat > "$WORK/tree/com/foo/Bar\$1.smali" <<'SMALI'
@@ -173,6 +184,78 @@ case "${r#*|}" in *'GHI CHU'*) ok "có ghi chú bỏ qua";; *) bad "thiếu ghi 
 echo "== H. thiếu file bảng =="
 out=$(python3 "$TOOL" "$WORK/tree" --patch-file "$WORK/khong-ton-tai.json" 2>&1); rc=$?
 check "mã thoát" "$rc" "2"
+
+# ---------------------------------------------------------------------------
+# --prune: chế độ đa thiết bị.
+#
+# Vì sao phải test riêng: prune quyết định method nào bị LOẠI khỏi bảng, tức
+# quyết định ROM thiếu gì. Loại nhầm một method tốt = mất bản vá trong im lặng;
+# giữ nhầm một method hỏng = NoSuchMethodError lúc chạy. Cả hai đều không lộ ra
+# ở build xanh, nên chỉ test mới bắt được.
+# ---------------------------------------------------------------------------
+run_prune() {   # <bảng> <tên file ra> -> in "MÃ|nội dung"
+    local out rc
+    out=$(python3 "$TOOL" "$WORK/tree" --patch-file "$WORK/$1.json" --prune "$WORK/$2" 2>&1)
+    rc=$?
+    printf '%s|%s' "$rc" "$out"
+}
+
+echo "== I. prune: loại method hỏng, giữ method tốt, exit 0 =="
+python3 - "$WORK/i.json" <<'PY'
+import json, sys
+json.dump({"com/foo/Bar.smali": {"methods": {
+    "public go(I)V": ['.method public go(I)V',
+                      '    iget v1, p0, Lcom/foo/Bar;->mCount:I'],
+    "public hong(I)V": ['.method public hong(I)V',
+                        '    invoke-direct {v0, p0, p1}, Lcom/foo/Bar$1;-><init>(Lcom/foo/Bar;II)V'],
+}}}, open(sys.argv[1], "w"), ensure_ascii=False)
+PY
+r=$(run_prune i i-out.json)
+check "mã thoát" "${r%%|*}" "0"
+case "${r#*|}" in *'[prune] total=2 kept=1 dropped=1'*) ok "đếm đúng 2/1/1";; *) bad "sai dòng [prune]";; esac
+kept=$(python3 -c "import json;print(','.join(json.load(open(r'$WORK/i-out.json'))['com/foo/Bar.smali']['methods']))")
+check "method giữ lại" "$kept" "public go(I)V"
+
+echo "== J. prune: method đích không có trên base -> loại, không phải lỗi =="
+python3 - "$WORK/j.json" <<'PY'
+import json, sys
+json.dump({"com/foo/Bar.smali": {"methods": {
+    "public khongTonTai(I)V": ['.method public khongTonTai(I)V', '    return-void'],
+    "public go(I)V": ['.method public go(I)V', '    return-void'],
+}}}, open(sys.argv[1], "w"), ensure_ascii=False)
+PY
+r=$(run_prune j j-out.json)
+check "mã thoát" "${r%%|*}" "0"
+case "${r#*|}" in *'method không có trên base này'*) ok "nói rõ lý do";; *) bad "thiếu lý do";; esac
+n=$(python3 -c "import json;print(len(json.load(open(r'$WORK/j-out.json'))['com/foo/Bar.smali']['methods']))")
+check "còn 1 method" "$n" "1"
+
+echo "== K. prune: không loại gì thì bảng ra giống hệt bảng vào =="
+mkpatch k '.method public go(I)V' '    return-void'
+r=$(run_prune k k-out.json)
+check "mã thoát" "${r%%|*}" "0"
+case "${r#*|}" in *'kept=1 dropped=0'*) ok "dropped=0";; *) bad "báo loại nhầm";; esac
+same=$(python3 -c "
+import json
+a=json.load(open(r'$WORK/k.json')); b=json.load(open(r'$WORK/k-out.json'))
+print('yes' if a==b else 'no')")
+check "nội dung không đổi" "$same" "yes"
+
+echo "== L. prune giữ nguyên _newfile khi mọi method bị loại =="
+python3 - "$WORK/l.json" <<'PY'
+import json, sys
+json.dump({
+  "com/foo/Bar.smali": {"methods": {"public khongTonTai(I)V": ['.method public khongTonTai(I)V']}},
+  "com/foo/Moi.smali": {"_newfile": True, "_body": ".class public Lcom/foo/Moi;\n.super Ljava/lang/Object;\n"},
+}, open(sys.argv[1], "w"), ensure_ascii=False)
+PY
+r=$(run_prune l l-out.json)
+check "mã thoát" "${r%%|*}" "0"
+keepnew=$(python3 -c "
+import json
+d=json.load(open(r'$WORK/l-out.json'))
+print('yes' if 'com/foo/Moi.smali' in d and 'com/foo/Bar.smali' not in d else 'no')")
+check "giữ _newfile, bỏ lớp rỗng" "$keepnew" "yes"
 
 echo
 echo "-------------------------------------------"
