@@ -235,6 +235,30 @@ def lookup(index, cls, want, kind, seen=None):
     return None if unknown else False
 
 
+def find_candidates(index, cls, want, kind, limit=3):
+    """Lớp KHÁC trong cây có đúng thành viên đang bị báo thiếu.
+
+    Vì sao cần: khi trinh biên dịch đánh số lại lớp ẩn danh (Foo$11 -> Foo$12),
+    thân hàm cũ gọi Foo$11-><init>(...) và bị báo thiếu - trong khi lớp đúng vẫn
+    nằm đó, chỉ mang số khác. Chỉ ra ứng viên biến "bỏ cả method" thành "sửa một
+    con số trong bảng patch".
+
+    Chỉ tìm trong các lớp CÙNG tên gốc (Foo$* của chính Foo) để không gợi ý một
+    lớp chẳng liên quan chỉ vì tình cờ trùng chữ ký.
+    """
+    key = "m" if kind == "METHOD" else "f"
+    stem = cls.split("$", 1)[0]
+    out = []
+    for c, e in index.items():
+        if c == cls or not c.startswith(stem + "$"):
+            continue
+        if want in e.get(key, ()):
+            out.append(c)
+            if len(out) >= limit:
+                break
+    return ", ".join(out)
+
+
 def main(argv):
     roots = []
     pdir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -363,7 +387,7 @@ def main(argv):
                 # nó thì log chỉ còn "bỏ 3" mà người đọc không biết bỏ cái gì -
                 # đúng lỗ hổng gặp ở build dada 05/12/2026 (ba method Greeze bị
                 # loại qua nhánh này, và nhánh này khi đó không in dòng nào).
-                first_bad = None
+                first_bad = None   # (lớp, thành viên, kind)
                 for line in body:
                     line = line.strip()
                     if not line or line.startswith(("#", ".", ":")):
@@ -371,25 +395,46 @@ def main(argv):
                     for m in RE_REF.finditer(line):
                         tcls = m.group("cls")
                         tgt = index.get(tcls)
-                        if tgt is None:
-                            continue  # class ngoài cây (framework, thư viện)
-                        resolved += 1
                         member = m.group("mem")
                         if m.group("fld"):
                             want = "%s:%s" % (member, m.group("fld"))
                             kind = "FIELD"
-                            ok = lookup(index, tcls, want, "f")
                         else:
                             want = "%s(%s)%s" % (member, m.group("sig"), m.group("ret"))
                             kind = "METHOD"
-                            ok = lookup(index, tcls, want, "m")
+                        if tgt is None:
+                            # Lớp không có trong cây: thường là framework/thư viện
+                            # -> không kết luận được, bỏ qua.
+                            #
+                            # NHƯNG nếu đây là lớp ẩn danh mà lớp CHA của nó CÓ
+                            # trong cây thì nó thuộc cây đang xét, và vắng mặt là
+                            # thiếu thật. Bản trước bỏ qua mọi trường hợp nên một
+                            # lớp ẩn danh bị xoá hẳn vẫn được coi là hợp lệ: thân
+                            # hàm vá được ghi vào, máy chết lúc chạy bằng
+                            # NoClassDefFoundError thay vì bị chặn ở build.
+                            stem = tcls.split("$", 1)[0]
+                            if "$" in tcls and stem in index:
+                                ref_bad = True
+                                if first_bad is None:
+                                    first_bad = (tcls, want, kind)
+                                key = ("CLASS", tcls, want)
+                                if key not in seen:
+                                    seen.add(key)
+                                    bad += 1
+                                    print("THIEU CLASS  %s  (lớp cha %s có trong cây, lớp này không)"
+                                          % (tcls, stem))
+                                    print("             dùng trong %s -> %s" % (cls, sig))
+                                    print("             %s" % line)
+                            continue
+                        resolved += 1
+                        ok = lookup(index, tcls, want, "f" if kind == "FIELD" else "m")
                         if ok is True or ok is None:
                             # None: có lớp cha nằm ngoài cây đang xét nên
                             # không dám khẳng định thiếu.
                             continue
                         ref_bad = True
                         if first_bad is None:
-                            first_bad = "%s->%s" % (tcls, want)
+                            first_bad = (tcls, want, kind)
                         key = (kind, tcls, want)
                         if key in seen:
                             continue
@@ -400,7 +445,15 @@ def main(argv):
                         print("             %s" % line)
 
                 if ref_bad:
-                    reason = "thân hàm gọi %s (không có trên base)" % first_bad
+                    fcls, fwant, fkind = first_bad
+                    reason = "thân hàm gọi %s->%s (không có trên base)" % (fcls, fwant)
+                    # Lớp ẩn danh bị đánh số lại: lớp ĐÚNG vẫn nằm trong cây, chỉ
+                    # mang số khác. Chỉ ra ứng viên thì việc sửa bảng patch chỉ
+                    # còn là đổi một con số, không phải tải lại ROM 8 GB.
+                    if "$" in fcls:
+                        cand = find_candidates(index, fcls, fwant, fkind)
+                        if cand:
+                            reason += " | cùng chữ ký trên base này: %s" % cand
                     drop.setdefault(fname, {})[sig] = reason
                     print("BỎ     %-6s %s -> %s  (%s)" % ("METHOD", cls, sig, reason))
                     # Mã thoát tính theo any_bad, không theo `bad`: `bad` đếm

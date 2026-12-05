@@ -278,6 +278,22 @@ case "${r#*|}" in
     *) bad "dòng BỎ không nêu thành viên thiếu";;
 esac
 
+echo "== N. prune: lớp ẩn danh đánh số lại -> phải gợi ý lớp đúng =="
+# Đúng ca dada: thân hàm gọi Bar\$10-><init>(Bar;II)V, Bar\$10 không có ctor đó,
+# nhưng Bar\$2 có. Gợi ý này là thứ biến "bỏ method" thành "sửa một con số".
+python3 - "$WORK/n.json" <<'PY'
+import json, sys
+json.dump({"com/foo/Bar.smali": {"methods": {
+    "public hong(I)V": ['.method public hong(I)V',
+                        '    invoke-direct {v0, p0, p1}, Lcom/foo/Bar$10;-><init>(Lcom/foo/Bar;II)V'],
+}}}, open(sys.argv[1], "w"), ensure_ascii=False)
+PY
+r=$(run_prune n n-out.json)
+case "${r#*|}" in
+    *'cùng chữ ký trên base này: com/foo/Bar$2'*) ok "gợi ý đúng Bar\$2";;
+    *) bad "không gợi ý được lớp đúng";;
+esac
+
 echo
 echo "-------------------------------------------"
 echo "PASS $PASS   FAIL $FAIL"
