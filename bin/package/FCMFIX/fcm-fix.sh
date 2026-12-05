@@ -197,8 +197,29 @@ if [ -n "$KEEP" ]; then
         else
             say "keep-apps: $p -> bgControl=$now (khong dat duoc)"
         fi
+
+        # --- Doze whitelist + AppOps -------------------------------------
+        # bgControl CHI chan Greezer/PowerKeeper giam process. No KHONG mien
+        # app khoi Doze cua Android. Do la hai tang khac nhau, va thieu tang
+        # nay la ly do app giu socket rieng (Telegram/Nekogram, Zalo, app
+        # khong co FCM dang ky duoc) van mat ket noi khi tat man hinh lau:
+        #
+        #   Do tren annibale 05/12 voi nekogram:
+        #     registeredForPush=false, khong co FCM token
+        #     -> thong bao chi con duong socket MTProto cua app
+        #     -> vao Doze (max_idle_to=6h) thi kernel dong socket
+        #     -> thong bao chi den o cua so maintenance, tre toi 6 gio
+        #
+        # Doze whitelist giu app duoc chay qua cac chu ky idle, nen socket
+        # song. AppOps WAKE_LOCK de app tu danh thuc khi co packet.
+        # Ca hai deu la cai dat cua nguoi dung, go ra duoc bat cu luc nao
+        # (cmd deviceidle whitelist -<pkg>), nen khong pha gi cua ROM.
+        cmd deviceidle whitelist +"$p" 2>/dev/null
+        cmd appops set "$p" RUN_IN_BACKGROUND allow 2>/dev/null
+        cmd appops set "$p" RUN_ANY_IN_BACKGROUND allow 2>/dev/null
+        cmd appops set "$p" WAKE_LOCK allow 2>/dev/null
     done
-    say "keep-apps: $_n app da dat bgControl=noRestrict"
+    say "keep-apps: $_n app da dat bgControl=noRestrict + doze whitelist"
 fi
 
 # --- 2b. Greezer: tha app ra va tat launch-freeze -------------------------
