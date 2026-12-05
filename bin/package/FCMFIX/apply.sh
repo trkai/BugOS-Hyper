@@ -123,6 +123,8 @@ content=$(grep -m1 '^fcm_fix_lockscreen_content=' "$work_dir/config.env" 2>/dev/
 greezer_off=$(grep -m1 '^fcm_fix_greezer_off=' "$work_dir/config.env" 2>/dev/null | cut -d= -f2 | tr -d ' \r\n')
 case "$greezer_off" in true|1|"") greezer_off=1 ;; *) greezer_off=0 ;; esac
 keep_apps=$(grep -m1 '^fcm_fix_keep_apps=' "$work_dir/config.env" 2>/dev/null | cut -d= -f2- | tr -d ' \r\n')
+keep_auto=$(grep -m1 '^fcm_fix_keep_auto=' "$work_dir/config.env" 2>/dev/null | cut -d= -f2 | tr -d ' \r\n')
+case "$keep_auto" in true|1|"") keep_auto=1 ;; *) keep_auto=0 ;; esac
 # case thay cho `[ ] && ...`: chuoi && cuoi cung tra ma khac 0 se lam chet
 # script khi functions.sh bat set -e.
 case "$wake" in true|1) wake=1 ;; *) wake=0 ;; esac
@@ -135,11 +137,16 @@ case "$content" in true|1) content=1 ;; *) content=0 ;; esac
     echo "# greezer_off=1: tat Greezer (giam process khi app xuong nen)."
     echo "#   0 = giu nguyen. Xem fcm-fix.sh phan 2b: do tren annibale, Greezer la"
     echo "#   thu pham rieng, khong lien quan GMS; mien tru doze khong cham toi no."
-    echo "# keep_apps: package cach nhau bang dau phay, duoc dat bgControl=noRestrict"
-    echo "#   -> Greezer KHONG giam khi app xuong nen. Quyen thong bao KHONG du."
+    echo "# keep_apps: package cach nhau bang dau phay, LUON duoc xu ly."
+    echo "# keep_auto=1: tu dong xu ly moi app do nguoi dung cai ma da duoc cap"
+    echo "#   quyen thong bao (POST_NOTIFICATIONS). Day moi la thu lam cho cau"
+    echo "#   'cap quyen thong bao la co thong bao' thanh dung."
+    echo "#   Ca hai deu duoc ap 3 tang: bgControl=noRestrict + doze whitelist"
+    echo "#   + MIUIOP autostart. Quyen thong bao mot minh KHONG du."
     echo "wake_screen=$wake"
     echo "lockscreen_content=$content"
     echo "greezer_off=${greezer_off:-1}"
+    echo "keep_auto=$keep_auto"
     echo "fcm_fix_keep_apps=$keep_apps"
 } > "$SYS/etc/bugos-fcm.conf"
 chmod 0644 "$SYS/etc/bugos-fcm.conf"

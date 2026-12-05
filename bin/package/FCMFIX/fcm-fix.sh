@@ -165,10 +165,47 @@ fi
 #
 # Nen: set bgControl=noRestrict cho tung app trong fcm_fix_keep_apps, va de
 # Greezer bat nhu mac dinh ROM.
+# --- Nguon danh sach -------------------------------------------------------
+# Hai nguon, gop lai va khu trung:
+#   (1) fcm_fix_keep_apps  - khai tay, LUON duoc xu ly (ke ca app he thong).
+#   (2) fcm_fix_keep_auto  - tu dong: app do NGUOI DUNG cai (pm list packages -3)
+#                            va da duoc cap quyen thong bao (POST_NOTIFICATIONS).
+#
+# Vi sao phai co (2): khai niem "cap quyen thong bao la co thong bao" chi dung
+# khi co thu gi do bien quyen do thanh 3 tang duoi. Quyen thong bao mot minh
+# khong lam duoc gi (xem khoi comment 2a). Truoc 05/12 script chi doc (1), nen
+# tren may that 59 app co quyen thong bao ma chi 1 app duoc xu ly.
+#
+# Loc theo pm list packages -3 la co chu y: app he thong (calendar, mms,
+# deskclock, gallery...) da nam trong doze whitelist cua ROM hoac da duoc
+# mien tru san; dua them vao chi lam yeu Doze ma khong doi lai gi.
 KEEP=$(conf_get fcm_fix_keep_apps)
-if [ -n "$KEEP" ]; then
+AUTO=$(conf_get fcm_fix_keep_auto)
+[ -z "$AUTO" ] && AUTO=1
+
+LIST=/data/local/tmp/bugos-keep.txt
+: > "$LIST"
+for p in $(echo "$KEEP" | tr ',' ' '); do
+    [ -n "$p" ] && echo "$p" >> "$LIST"
+done
+case "$AUTO" in
+    1|true)
+        # Mot lan dumpsys (~1.4s tren annibale) thay vi goi dumpsys tung app.
+        USER_APPS=$(pm list packages -3 2>/dev/null | sed 's/^package://')
+        dumpsys package 2>/dev/null | awk '
+            /^ *Package \[/ { p=$2; gsub(/[][ ]/,"",p); next }
+            /android.permission.POST_NOTIFICATIONS: granted=true/ { if (p!="") print p }
+        ' | while read -r p; do
+            echo "$USER_APPS" | grep -qxF "$p" && echo "$p"
+        done >> "$LIST"
+        ;;
+esac
+sort -u "$LIST" -o "$LIST"
+say "keep-apps: $(wc -l < "$LIST") app trong danh sach (auto=$AUTO)"
+
+if [ -s "$LIST" ]; then
     _n=0
-    for p in $(echo "$KEEP" | tr ',' ' '); do
+    while read -r p; do
         [ -n "$p" ] || continue
         # Bo qua GMS/Vending: da xu ly trong pk_disarm.
         case "$p" in
@@ -235,9 +272,10 @@ if [ -n "$KEEP" ]; then
         # Cung la cai dat nguoi dung, doi lai duoc trong Cai dat > Ung dung.
         cmd appops set "$p" 10008 allow 2>/dev/null
         cmd appops set "$p" 10021 allow 2>/dev/null
-    done
+    done < "$LIST"
     say "keep-apps: $_n app da dat bgControl=noRestrict + doze whitelist + autostart"
 fi
+rm -f "$LIST"
 
 # --- 2b. Greezer: tha app ra va tat launch-freeze -------------------------
 # Do tren annibale (21/11): GMS da duoc mien tru hoan toan (gms_control=false,
