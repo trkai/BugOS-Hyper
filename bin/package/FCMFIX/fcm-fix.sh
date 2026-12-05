@@ -218,8 +218,25 @@ if [ -n "$KEEP" ]; then
         cmd appops set "$p" RUN_IN_BACKGROUND allow 2>/dev/null
         cmd appops set "$p" RUN_ANY_IN_BACKGROUND allow 2>/dev/null
         cmd appops set "$p" WAKE_LOCK allow 2>/dev/null
+
+        # --- MIUIOP: autostart -------------------------------------------
+        # HyperOS co lop quyen rieng cua MIUI nam ngoai AOSP. Op 10008 la
+        # OP_AUTO_START, 10021 la op khoi dong nen lien quan. Mac dinh voi
+        # app cai tu APK la "ignore" (tu choi), va no chan viec app duoc
+        # danh thuc khi co broadcast/alarm.
+        #
+        # Do tren annibale 05/12 voi nekogram:
+        #   cmd appops get tw.nekomimi.nekogram 10008
+        #     -> MIUIOP(10008): ignore; rejectTime=+8h37m  (khop luc may idle)
+        #   Sau khi set allow -> app duoc danh thuc lai binh thuong.
+        #
+        # Day la lop thu ba, doc lap voi Greezer (bgControl) va Doze. Thieu
+        # no thi hai lop kia cung vo nghia, vi app khong duoc phep chay lai.
+        # Cung la cai dat nguoi dung, doi lai duoc trong Cai dat > Ung dung.
+        cmd appops set "$p" 10008 allow 2>/dev/null
+        cmd appops set "$p" 10021 allow 2>/dev/null
     done
-    say "keep-apps: $_n app da dat bgControl=noRestrict + doze whitelist"
+    say "keep-apps: $_n app da dat bgControl=noRestrict + doze whitelist + autostart"
 fi
 
 # --- 2b. Greezer: tha app ra va tat launch-freeze -------------------------
